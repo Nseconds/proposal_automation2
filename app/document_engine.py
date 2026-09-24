@@ -1,0 +1,29 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from .models import ProposalData
+from .template_selector import select_template
+from .templates.locator_lite import generate as generate_lite
+from .config import GENERATED_DIR
+
+
+def _safe_filename(value: str) -> str:
+    keep = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_ "
+    cleaned = "".join(ch for ch in value if ch in keep).strip()
+    return cleaned.replace(" ", "_") or "proposal"
+
+
+def generate_document(proposal: ProposalData) -> Path:
+    template_key, template_path = select_template(
+        proposal.category,
+        proposal.implementation_type,
+    )
+
+    filename = f"{_safe_filename(proposal.customer.name)}_{proposal.reference_no.replace('/', '-')}.docx"
+    output_path = GENERATED_DIR / filename
+
+    if template_key == "lite_locator":
+        return generate_lite(proposal, template_path, output_path)
+
+    raise ValueError(f"Template adapter not implemented yet: {template_key}")

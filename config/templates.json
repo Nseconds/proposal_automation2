@@ -1,0 +1,9 @@
+{
+  "lite_locator": "templates/masters/LOCATOR Lite.docx",
+  "lite_rental": "templates/raw/LOCATOR Lite - Rental.docx",
+  "pro_locator": "templates/raw/LOCATOR Pro FORMAT.docx",
+  "pro_rental": "templates/raw/LOCATOR Pro - Rental.docx",
+  "pro_lls": "templates/raw/LOCATOR Pro LSS.docx",
+  "pro_dashcam": "templates/raw/LOCATOR Pro + DASHCAM.docx",
+  "asateel_lite": "templates/raw/ASATEEL + LOCATOR Lite WORD.docx"
+}

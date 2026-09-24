@@ -1,0 +1,6 @@
+{
+  "vat_rate": 0.05,
+  "reference_fixed_serial": "48",
+  "reference_separator": "_",
+  "reference_date_separator": "/"
+}

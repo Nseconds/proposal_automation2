@@ -1,0 +1,81 @@
+{
+  "pairs": [
+    {
+      "docx": "templates/raw/ASATEEL + LOCATOR Lite WORD.docx",
+      "reference_pdf": "templates/reference/ASATEEL + LOCATOR Lite WORD.pdf",
+      "tables": 2,
+      "paragraphs": 165,
+      "fonts": [
+        "Open Sans"
+      ],
+      "vml_shapes_in_document_xml": 6,
+      "drawingml_anchors_in_document_xml": 17
+    },
+    {
+      "docx": "templates/raw/LOCATOR Lite - Rental.docx",
+      "reference_pdf": "templates/reference/LOCATOR Lite - Rental.pdf",
+      "tables": 2,
+      "paragraphs": 166,
+      "fonts": [
+        "Open Sans"
+      ],
+      "vml_shapes_in_document_xml": 5,
+      "drawingml_anchors_in_document_xml": 15
+    },
+    {
+      "docx": "templates/raw/LOCATOR Lite.docx",
+      "reference_pdf": "templates/reference/LOCATOR Lite.pdf",
+      "tables": 2,
+      "paragraphs": 127,
+      "fonts": [
+        "Open Sans"
+      ],
+      "vml_shapes_in_document_xml": 5,
+      "drawingml_anchors_in_document_xml": 15
+    },
+    {
+      "docx": "templates/raw/LOCATOR Pro + DASHCAM.docx",
+      "reference_pdf": "templates/reference/LOCATOR Pro + DASHCAM.pdf",
+      "tables": 2,
+      "paragraphs": 149,
+      "fonts": [
+        "Open Sans"
+      ],
+      "vml_shapes_in_document_xml": 6,
+      "drawingml_anchors_in_document_xml": 15
+    },
+    {
+      "docx": "templates/raw/LOCATOR Pro - Rental.docx",
+      "reference_pdf": "templates/reference/LOCATOR Pro - Rental.pdf",
+      "tables": 2,
+      "paragraphs": 150,
+      "fonts": [
+        "Open Sans"
+      ],
+      "vml_shapes_in_document_xml": 5,
+      "drawingml_anchors_in_document_xml": 15
+    },
+    {
+      "docx": "templates/raw/LOCATOR Pro FORMAT.docx",
+      "reference_pdf": "templates/reference/LOCATOR Pro FORMAT.pdf",
+      "tables": 2,
+      "paragraphs": 142,
+      "fonts": [
+        "Open Sans"
+      ],
+      "vml_shapes_in_document_xml": 5,
+      "drawingml_anchors_in_document_xml": 15
+    },
+    {
+      "docx": "templates/raw/LOCATOR Pro LSS.docx",
+      "reference_pdf": "templates/reference/LOCATOR Pro LSS.pdf",
+      "tables": 2,
+      "paragraphs": 128,
+      "fonts": [
+        "Open Sans"
+      ],
+      "vml_shapes_in_document_xml": 5,
+      "drawingml_anchors_in_document_xml": 15
+    }
+  ]
+}

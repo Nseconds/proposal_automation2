@@ -1,0 +1,48 @@
+{
+  "hardware": {
+    "aliases": ["hw", "hardware", "h/w"],
+    "description": "GPS Tracking Device (Teltonika FMC130 – 4G), Installation by our Technicians at the Customer's premise and Software configuration. (Country of Origin: Europe) [ 3-year free replacement guarantee ]",
+    "item_type": "product"
+  },
+  "subscription": {
+    "aliases": ["subs", "subscription", "annual subscription", "sw", "software", "s/w"],
+    "description": "Annual Subscription – GPS Tracking Solution [LOCATOR Lite]",
+    "item_type": "subscription"
+  },
+  "driver_id": {
+    "aliases": ["driver id", "driver identification", "driver identification ( i button key and reader )"],
+    "description": "Driver identification ( i button key and reader )",
+    "item_type": "product"
+  },
+  "immobilizer": {
+    "aliases": ["immobilizer"],
+    "description": "Immobilizer",
+    "item_type": "product"
+  },
+  "special_discount": {
+    "aliases": ["special discount", "discount"],
+    "description": "(-) Special Discount",
+    "item_type": "discount"
+  },
+  "installation": {
+    "aliases": ["installation", "installation and configuration", "installation and configuration charges"],
+    "description": "Installation and Configuration Charges",
+    "item_type": "product"
+  },
+  "dashcam": {
+    "aliases": ["dash cam", "dashcam"],
+    "description": "Dashcam with 1080 P Front and Cabin cameras with 512 GB memory (Capacity)",
+    "item_type": "product"
+  },
+  "data_card_512gb": {
+    "aliases": ["data card 512 gb", "data card 512gb", "512 gb data card", "512gb data card"],
+    "description": "Data Storage Card, 512 GB (Memory Card)",
+    "item_type": "product"
+  },
+  "cloud_subscription": {
+    "aliases": ["cloud subscription", "cloud", "platform subscription"],
+    "description": "Yearly Subscription for platform, Cloud charges, live streaming (platform)",
+    "item_type": "subscription",
+    "optional_allowed": true
+  }
+}
