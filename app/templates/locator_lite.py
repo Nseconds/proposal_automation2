@@ -112,10 +112,15 @@ def _update_cover_xml_data(xml_bytes: bytes, proposal: ProposalData) -> bytes:
 
         # Check if this is a LABELS text box
         if "Reference No:" in joined and ("Attn:" in joined or "To:" in joined):
+            canonical_pPr = paras[0].find("w:pPr", namespaces=NS)
+            canonical_rPr_nodes = paras[0].xpath(".//w:r/w:rPr", namespaces=NS)
+            canonical_rPr = canonical_rPr_nodes[0] if canonical_rPr_nodes else None
+
+            target_labels = ["Reference No:", "Date:", "To:"] + [""] * (N - 1) + ["Attn:", "Prepared by:"]
+
             p_template = copy.deepcopy(paras[0])
             for t in p_template.xpath(".//w:t", namespaces=NS):
                 t.text = ""
-            target_labels = ["Reference No:", "Date:", "To:"] + [""] * (N - 1) + ["Attn:", "Prepared by:"]
 
             while len(paras) < len(target_labels):
                 new_p = copy.deepcopy(p_template)
@@ -127,28 +132,44 @@ def _update_cover_xml_data(xml_bytes: bytes, proposal: ProposalData) -> bytes:
 
             for idx, label in enumerate(target_labels):
                 p = paras[idx]
-                t_nodes = p.xpath(".//w:t", namespaces=NS)
+
+                p_pPr = p.find("w:pPr", namespaces=NS)
+                if p_pPr is None and canonical_pPr is not None:
+                    p.insert(0, copy.deepcopy(canonical_pPr))
+
+                r_nodes = p.xpath("./w:r", namespaces=NS)
+                if not r_nodes:
+                    r = etree.SubElement(p, f"{{{W_NS}}}r")
+                    r_nodes = [r]
+                else:
+                    r = r_nodes[0]
+
+                r_rPr = r.find("w:rPr", namespaces=NS)
+                if canonical_rPr is not None:
+                    if r_rPr is not None:
+                        r.remove(r_rPr)
+                    r.insert(0, copy.deepcopy(canonical_rPr))
+
+                t_nodes = r.xpath("./w:t", namespaces=NS)
                 if not t_nodes:
-                    r = p.xpath(".//w:r", namespaces=NS)
-                    if not r:
-                        r = [etree.SubElement(p, f"{{{W_NS}}}r")]
-                    t_nodes = [etree.SubElement(r[0], f"{{{W_NS}}}t")]
-                t_nodes[0].text = label
-                for tn in t_nodes[1:]:
-                    tn.text = ""
+                    t = etree.SubElement(r, f"{{{W_NS}}}t")
+                else:
+                    t = t_nodes[0]
+                t.text = label
+                if label.startswith(" ") or label.endswith(" "):
+                    t.set(f"{{{W_NS}}}space", "preserve")
+
+                for extra_r in r_nodes[1:]:
+                    p.remove(extra_r)
 
         # Check if this is a VALUES text box
-        elif any(re.match(r"[A-Z0-9]+_\d+/\d{2}/\d{4}", t) for t in texts) or (
-            "September" in joined
-            or "2026" in joined
-            or "Mr." in joined
-            or "XHPM" in joined
-            or "HYGIENIC" in joined
-            or "CARA" in joined
-            or "TABAK" in joined
-            or "AL MARJAN" in joined
-            or "ABC" in joined
+        elif any("September" in t or "XHPM" in t or "2026" in t for t in texts) or any(
+            re.match(r"[A-Z0-9]+_\d+/\d{2}/\d{4}", t) for t in texts
         ):
+            canonical_pPr = paras[0].find("w:pPr", namespaces=NS)
+            canonical_rPr_nodes = paras[0].xpath(".//w:r/w:rPr", namespaces=NS)
+            canonical_rPr = canonical_rPr_nodes[0] if canonical_rPr_nodes else None
+
             target_values = [
                 proposal.reference_no,
                 proposal.proposal_date,
@@ -168,15 +189,35 @@ def _update_cover_xml_data(xml_bytes: bytes, proposal: ProposalData) -> bytes:
 
             for idx, val in enumerate(target_values):
                 p = paras[idx]
-                t_nodes = p.xpath(".//w:t", namespaces=NS)
+
+                p_pPr = p.find("w:pPr", namespaces=NS)
+                if p_pPr is None and canonical_pPr is not None:
+                    p.insert(0, copy.deepcopy(canonical_pPr))
+
+                r_nodes = p.xpath("./w:r", namespaces=NS)
+                if not r_nodes:
+                    r = etree.SubElement(p, f"{{{W_NS}}}r")
+                    r_nodes = [r]
+                else:
+                    r = r_nodes[0]
+
+                r_rPr = r.find("w:rPr", namespaces=NS)
+                if canonical_rPr is not None:
+                    if r_rPr is not None:
+                        r.remove(r_rPr)
+                    r.insert(0, copy.deepcopy(canonical_rPr))
+
+                t_nodes = r.xpath("./w:t", namespaces=NS)
                 if not t_nodes:
-                    r = p.xpath(".//w:r", namespaces=NS)
-                    if not r:
-                        r = [etree.SubElement(p, f"{{{W_NS}}}r")]
-                    t_nodes = [etree.SubElement(r[0], f"{{{W_NS}}}t")]
-                t_nodes[0].text = val
-                for tn in t_nodes[1:]:
-                    tn.text = ""
+                    t = etree.SubElement(r, f"{{{W_NS}}}t")
+                else:
+                    t = t_nodes[0]
+                t.text = val
+                if val.startswith(" ") or val.endswith(" "):
+                    t.set(f"{{{W_NS}}}space", "preserve")
+
+                for extra_r in r_nodes[1:]:
+                    p.remove(extra_r)
 
     return etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
 
