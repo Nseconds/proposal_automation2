@@ -30,6 +30,10 @@ Contact Name : Mr. Test
 """
 
 
+def load_sample() -> str:
+    return SAMPLE_QUOTATION
+
+
 def analyze(raw_text: str):
     if not raw_text or not raw_text.strip():
         STATE.pop("proposal", None)
@@ -129,20 +133,20 @@ def build_app() -> gr.Blocks:
         generation_status = gr.Markdown()
 
         sample_btn.click(
-            lambda: SAMPLE_QUOTATION,
-            inputs=None,
-            outputs=quotation_input,
+            load_sample,
+            inputs=[],
+            outputs=[quotation_input],
         )
 
         analyze_button.click(
             analyze,
-            inputs=quotation_input,
+            inputs=[quotation_input],
             outputs=[parsed_json, subtotal, vat, total, status],
         )
 
         generate_button.click(
             generate_outputs,
-            inputs=None,
+            inputs=[],
             outputs=[docx_file, pdf_file, generation_status],
         )
 
