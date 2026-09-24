@@ -10,6 +10,7 @@ from pathlib import Path
 from docx import Document
 from docx.table import _Cell
 from lxml import etree
+from PIL import ImageFont
 
 from ..calculator import calculate, line_total
 from ..models import ProposalData, QuotationItem
@@ -67,72 +68,126 @@ def _set_xml_cell_text(tr, cell_index: int, text: str) -> None:
         node.text = ""
 
 
-def _wrap_customer(name: str) -> tuple[str, str]:
-    words = name.split()
-    if len(name) <= 31:
-        return name, ""
-    best = min(
-        range(1, len(words)),
-        key=lambda i: abs(len(" ".join(words[:i])) - len(" ".join(words[i:]))),
-    )
-    return " ".join(words[:best]), " ".join(words[best:])
+def _get_text_width(text: str, font_size: int = 11) -> float:
+    try:
+        font = ImageFont.truetype("tahoma.ttf", font_size)
+    except Exception:
+        font = ImageFont.load_default()
+    bbox = font.getbbox(text)
+    return float(bbox[2] - bbox[0])
 
 
-def _replace_paragraph_text_in_xml(xml_data: bytes, expected: str, new_text: str) -> bytes:
-    root = etree.fromstring(xml_data)
-    changed = False
-    for p in root.xpath(".//w:p", namespaces=NS):
-        texts = p.xpath(".//w:t/text()", namespaces=NS)
-        full = "".join(texts)
-        if full.strip() == expected.strip():
-            nodes = p.xpath(".//w:t", namespaces=NS)
-            if nodes:
-                nodes[0].text = new_text
-                for node in nodes[1:]:
-                    node.text = ""
-                changed = True
-    return etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True) if changed else xml_data
+def _wrap_customer_to_width(text: str, max_width_pt: float = 155.0, font_size: int = 11) -> list[str]:
+    words = text.split()
+    if not words:
+        return [""]
+    lines: list[str] = []
+    current_line: list[str] = []
+    for word in words:
+        test_line = " ".join(current_line + [word])
+        width = _get_text_width(test_line, font_size)
+        if width <= max_width_pt or not current_line:
+            current_line.append(word)
+        else:
+            lines.append(" ".join(current_line))
+            current_line = [word]
+    if current_line:
+        lines.append(" ".join(current_line))
+    return lines
 
 
-def _replace_date_result(xml_data: bytes, new_date: str) -> bytes:
-    root = etree.fromstring(xml_data)
-    changed = False
-    for node in root.xpath(".//w:t", namespaces=NS):
-        text = node.text or ""
-        if re.fullmatch(r"\d{1,2} [A-Za-z]+ \d{4}", text.strip()):
-            node.text = new_date
-            changed = True
-    return etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True) if changed else xml_data
+def _update_cover_xml_data(xml_bytes: bytes, proposal: ProposalData) -> bytes:
+    root = etree.fromstring(xml_bytes)
+    to_lines = _wrap_customer_to_width(proposal.customer.name, max_width_pt=155.0, font_size=11)
+    N = len(to_lines)
+
+    txbx_nodes = root.xpath(".//w:txbxContent", namespaces=NS)
+    for txbx in txbx_nodes:
+        paras = txbx.xpath("./w:p", namespaces=NS)
+        if not paras:
+            continue
+
+        texts = ["".join(p.xpath(".//w:t/text()", namespaces=NS)).strip() for p in paras]
+        joined = " ".join(texts)
+
+        # Check if this is a LABELS text box
+        if "Reference No:" in joined and ("Attn:" in joined or "To:" in joined):
+            p_template = copy.deepcopy(paras[0])
+            for t in p_template.xpath(".//w:t", namespaces=NS):
+                t.text = ""
+            target_labels = ["Reference No:", "Date:", "To:"] + [""] * (N - 1) + ["Attn:", "Prepared by:"]
+
+            while len(paras) < len(target_labels):
+                new_p = copy.deepcopy(p_template)
+                paras[-1].addnext(new_p)
+                paras.append(new_p)
+            while len(paras) > len(target_labels):
+                to_rem = paras.pop()
+                to_rem.getparent().remove(to_rem)
+
+            for idx, label in enumerate(target_labels):
+                p = paras[idx]
+                t_nodes = p.xpath(".//w:t", namespaces=NS)
+                if not t_nodes:
+                    r = p.xpath(".//w:r", namespaces=NS)
+                    if not r:
+                        r = [etree.SubElement(p, f"{{{W_NS}}}r")]
+                    t_nodes = [etree.SubElement(r[0], f"{{{W_NS}}}t")]
+                t_nodes[0].text = label
+                for tn in t_nodes[1:]:
+                    tn.text = ""
+
+        # Check if this is a VALUES text box
+        elif any(re.match(r"[A-Z0-9]+_\d+/\d{2}/\d{4}", t) for t in texts) or (
+            "September" in joined
+            or "2026" in joined
+            or "Mr." in joined
+            or "XHPM" in joined
+            or "HYGIENIC" in joined
+            or "CARA" in joined
+            or "TABAK" in joined
+            or "AL MARJAN" in joined
+            or "ABC" in joined
+        ):
+            target_values = [
+                proposal.reference_no,
+                proposal.proposal_date,
+            ] + to_lines + [proposal.customer.contact_name, proposal.sales_person]
+
+            p_template = copy.deepcopy(paras[0])
+            for t in p_template.xpath(".//w:t", namespaces=NS):
+                t.text = ""
+
+            while len(paras) < len(target_values):
+                new_p = copy.deepcopy(p_template)
+                paras[-1].addnext(new_p)
+                paras.append(new_p)
+            while len(paras) > len(target_values):
+                to_rem = paras.pop()
+                to_rem.getparent().remove(to_rem)
+
+            for idx, val in enumerate(target_values):
+                p = paras[idx]
+                t_nodes = p.xpath(".//w:t", namespaces=NS)
+                if not t_nodes:
+                    r = p.xpath(".//w:r", namespaces=NS)
+                    if not r:
+                        r = [etree.SubElement(p, f"{{{W_NS}}}r")]
+                    t_nodes = [etree.SubElement(r[0], f"{{{W_NS}}}t")]
+                t_nodes[0].text = val
+                for tn in t_nodes[1:]:
+                    tn.text = ""
+
+    return etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
 
 
 def _patch_textboxes(output_docx: Path, proposal: ProposalData) -> None:
     temp = output_docx.with_suffix(".tmp.docx")
     with zipfile.ZipFile(output_docx, "r") as zin, zipfile.ZipFile(temp, "w", zipfile.ZIP_DEFLATED) as zout:
-        first, second = _wrap_customer(proposal.customer.name)
-        old_values = {
-            "XTRA HYGIENIC PAPER": first,
-            "MANUFACTURING": second,
-            "Mr.Moby": proposal.customer.contact_name,
-            "Ajmal Roshan": proposal.sales_person,
-        }
         for item in zin.infolist():
             data = zin.read(item.filename)
             if item.filename.endswith(".xml") and item.filename.startswith("word/"):
-                for old, new in old_values.items():
-                    data = _replace_paragraph_text_in_xml(data, old, new)
-                data = _replace_date_result(data, proposal.proposal_date)
-                # Reference appears in split runs inside text boxes.
-                root = etree.fromstring(data)
-                for p in root.xpath(".//w:p", namespaces=NS):
-                    full = "".join(p.xpath(".//w:t/text()", namespaces=NS)).strip()
-                    if re.fullmatch(r"[A-Z0-9]+_\d+/\d{2}/\d{4}", full):
-                        nodes = p.xpath(".//w:t", namespaces=NS)
-                        if nodes:
-                            nodes[0].text = proposal.reference_no
-                            for node in nodes[1:]:
-                                node.text = ""
-                        data = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
-                        break
+                data = _update_cover_xml_data(data, proposal)
             zout.writestr(item, data)
     temp.replace(output_docx)
 
@@ -147,12 +202,11 @@ def _update_greeting_and_intro(doc: Document, proposal: ProposalData) -> None:
         lambda text: text.lower().startswith("we are pleased to submit our best quotation"),
     )
     if intro:
-        # Keep M/S <Customer Name> bold to match reference PDF
         intro.text = ""
-        p0 = intro.add_run("We are pleased to submit our best quotation for the Real-time Vehicle Tracking and Monitoring System to ")
+        intro.add_run("We are pleased to submit our best quotation for the Real-time Vehicle Tracking and Monitoring System to ")
         p1 = intro.add_run(f"M/S {proposal.customer.name}")
         p1.bold = True
-        p2 = intro.add_run(f" for {proposal.quantity:02d} vehicles, along with the terms and conditions outlined below:")
+        intro.add_run(f" for {proposal.quantity:02d} vehicles, along with the terms and conditions outlined below:")
 
 
 def _update_renewal(doc: Document, proposal: ProposalData) -> None:
@@ -208,12 +262,10 @@ def _update_quote_table(doc: Document, proposal: ProposalData) -> None:
     _set_cell_text(table.cell(2, 4), f"{line_total(subscription):,.2f}")
     _update_subscription_description(table.cell(2, 1), subscription.unit_price)
 
-    # Remove previous generated extra rows if this template has any.
     while len(table.rows) > 6:
         tr = table.rows[3]._tr
         tr.getparent().remove(tr)
 
-    # Insert extra rows immediately before subtotal row (index 3).
     anchor_tr = table.rows[2]._tr
     for item in extras:
         row_tr = _clone_row_after(table, 1, anchor_tr)
@@ -230,7 +282,6 @@ def _update_quote_table(doc: Document, proposal: ProposalData) -> None:
         _set_xml_cell_text(row_tr, 4, total_display)
         anchor_tr = row_tr
 
-    # Re-label serial numbers for all non-summary rows.
     for idx in range(1, len(table.rows) - 3):
         _set_cell_text(table.cell(idx, 0), str(idx))
 
@@ -245,10 +296,9 @@ def _update_quote_table(doc: Document, proposal: ProposalData) -> None:
 
 
 def _enforce_tahoma_font(doc: Document) -> None:
-    """Ensure all font references in the document use Tahoma so PDF rendering matches canonical reference layout."""
     for style in doc.styles:
-        if hasattr(style, 'font') and style.font:
-            style.font.name = 'Tahoma'
+        if hasattr(style, "font") and style.font:
+            style.font.name = "Tahoma"
 
     for rFonts in doc._element.xpath(".//w:rFonts"):
         for attr in ["ascii", "hAnsi", "cs", "eastAsia"]:
