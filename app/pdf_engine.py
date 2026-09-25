@@ -36,11 +36,6 @@ def _get_fixed_clientele_asset() -> Path:
         ref_doc = pymupdf.open(ref_pdf)
         clean_doc = pymupdf.open()
         clean_doc.insert_pdf(ref_doc, from_page=7, to_page=7)
-        page0 = clean_doc[0]
-        # Remove historical sample reference number if present
-        for r in page0.search_for("XHPM_4824/09/2026"):
-            page0.add_redact_annot(r, fill=(0.0, 0.357, 0.749))
-        page0.apply_redactions()
         clean_doc.save(str(asset_path))
         clean_doc.close()
         ref_doc.close()
