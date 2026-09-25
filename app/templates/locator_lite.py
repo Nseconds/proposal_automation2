@@ -16,7 +16,15 @@ from ..calculator import calculate, line_total
 from ..models import ProposalData, QuotationItem
 
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
-NS = {"w": W_NS}
+NS = {
+    "w": W_NS,
+    "v": "urn:schemas-microsoft-com:vml",
+    "wps": "http://schemas.microsoft.com/office/word/2010/wordprocessingShape",
+    "wpg": "http://schemas.microsoft.com/office/word/2010/wordprocessingGroup",
+    "a": "http://schemas.openxmlformats.org/drawingml/2006/main",
+    "wp": "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing",
+    "mc": "http://schemas.openxmlformats.org/markup-compatibility/2006",
+}
 
 
 def _set_paragraph_text(paragraph, text: str) -> None:
@@ -218,6 +226,60 @@ def _update_cover_xml_data(xml_bytes: bytes, proposal: ProposalData) -> bytes:
 
                 for extra_r in r_nodes[1:]:
                     p.remove(extra_r)
+
+    # Ensure both LABELS and VALUES textboxes use unified top anchoring and identical Y positions for perfect alignment
+    drawings = root.xpath(".//w:drawing", namespaces=NS)
+    for dr in drawings:
+        texts = dr.xpath(".//w:t/text()", namespaces=NS)
+        joined = " ".join([t.strip() for t in texts if t.strip()])
+        if any(k in joined for k in ["Reference No:", "September", "XHPM", "2026", "TC_"]):
+            anchor = dr.find(".//wp:anchor", namespaces=NS)
+            if anchor is not None:
+                posV = anchor.find("wp:positionV/wp:posOffset", namespaces=NS)
+                if posV is not None:
+                    posV.text = "8962580"
+
+            grpSpPr = dr.find(".//wpg:grpSpPr", namespaces=NS)
+            if grpSpPr is not None:
+                chOff = grpSpPr.find("a:xfrm/a:chOff", namespaces=NS)
+                if chOff is not None:
+                    chOff.set("y", "8716")
+
+            wsp_list = dr.xpath(".//wps:wsp", namespaces=NS)
+            for wsp in wsp_list:
+                bodyPr = wsp.find("wps:bodyPr", namespaces=NS)
+                if bodyPr is not None:
+                    bodyPr.set("anchor", "t")
+                    bodyPr.set("tIns", "0")
+                    bodyPr.set("bIns", "0")
+
+                wsp_texts = wsp.xpath(".//w:t/text()", namespaces=NS)
+                wsp_joined = " ".join([t.strip() for t in wsp_texts if t.strip()])
+                if any(k in wsp_joined for k in ["Reference No:", "September", "XHPM", "2026", "TC_"]):
+                    spPr = wsp.find("wps:spPr", namespaces=NS)
+                    if spPr is not None:
+                        off = spPr.find("a:xfrm/a:off", namespaces=NS)
+                        if off is not None:
+                            off.set("y", "8888")
+
+    v_rects = root.xpath(".//v:rect", namespaces=NS)
+    for rect in v_rects:
+        texts = rect.xpath(".//w:t/text()", namespaces=NS)
+        joined = " ".join([t.strip() for t in texts if t.strip()])
+        if any(k in joined for k in ["Reference No:", "September", "XHPM", "2026", "TC_"]):
+            style = rect.attrib.get("style", "")
+            new_style = re.sub(r"top:[^;]+", "top:8888", style)
+            if "v-text-anchor:bottom" in new_style:
+                new_style = new_style.replace("v-text-anchor:bottom", "v-text-anchor:top")
+            elif "v-text-anchor:" not in new_style:
+                new_style += ";v-text-anchor:top"
+            rect.set("style", new_style)
+
+            txbx = rect.find(".//v:textbox", namespaces=NS)
+            if txbx is not None:
+                t_style = txbx.attrib.get("style", "")
+                if "v-text-anchor:bottom" in t_style:
+                    txbx.set("style", t_style.replace("v-text-anchor:bottom", "v-text-anchor:top"))
 
     return etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
 
