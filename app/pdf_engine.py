@@ -5,6 +5,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import pymupdf
+
 
 def _find_soffice() -> str | None:
     env_path = os.getenv("LIBREOFFICE_PATH")
@@ -21,6 +23,53 @@ def _find_soffice() -> str | None:
         if candidate and Path(candidate).exists():
             return candidate
     return None
+
+
+def _get_fixed_clientele_asset() -> Path:
+    asset_path = Path(__file__).parent.parent / "assets" / "company" / "our_clientele_fixed.pdf"
+    if asset_path.exists():
+        return asset_path
+
+    asset_path.parent.mkdir(parents=True, exist_ok=True)
+    ref_pdf = Path(__file__).parent.parent / "templates" / "reference" / "LOCATOR Lite.pdf"
+    if ref_pdf.exists():
+        ref_doc = pymupdf.open(ref_pdf)
+        clean_doc = pymupdf.open()
+        clean_doc.insert_pdf(ref_doc, from_page=7, to_page=7)
+        page0 = clean_doc[0]
+        # Remove historical sample reference number if present
+        for r in page0.search_for("XHPM_4824/09/2026"):
+            page0.add_redact_annot(r, fill=(0.0, 0.357, 0.749))
+        page0.apply_redactions()
+        clean_doc.save(str(asset_path))
+        clean_doc.close()
+        ref_doc.close()
+        return asset_path
+
+    raise RuntimeError(f"Fixed clientele asset not found at {asset_path}")
+
+
+def _apply_fixed_clientele_page(pdf_path: Path, reference_no: str | None = None) -> Path:
+    doc = pymupdf.open(pdf_path)
+    if len(doc) == 0:
+        return pdf_path
+
+    # Delete the dynamically generated (and potentially clipped/reflowed) last page
+    doc.delete_page(len(doc) - 1)
+
+    fixed_asset_path = _get_fixed_clientele_asset()
+    fixed_doc = pymupdf.open(fixed_asset_path)
+    doc.insert_pdf(fixed_doc)
+
+    temp_pdf = pdf_path.with_suffix(".tmp.pdf")
+    doc.save(str(temp_pdf))
+    doc.close()
+    fixed_doc.close()
+
+    if temp_pdf.exists():
+        temp_pdf.replace(pdf_path)
+
+    return pdf_path
 
 
 def _convert_with_word(docx_path: Path) -> Path | None:
@@ -93,21 +142,28 @@ def _convert_with_libreoffice(docx_path: Path) -> Path:
     return pdf_path
 
 
-def convert_to_pdf(docx_path: Path) -> Path:
+def convert_to_pdf(docx_path: Path, reference_no: str | None = None) -> Path:
     """Convert DOCX to PDF, preferring native Microsoft Word on Windows, then LibreOffice."""
     word_error = None
+    pdf_path = None
     if os.name == "nt":
         try:
-            result = _convert_with_word(docx_path)
-            if result is not None:
-                return result
+            pdf_path = _convert_with_word(docx_path)
         except Exception as exc:
             word_error = str(exc)
 
+    if pdf_path is None or not pdf_path.exists():
+        try:
+            pdf_path = _convert_with_libreoffice(docx_path)
+        except Exception as libre_exc:
+            details = f"Word detail: {word_error} | LibreOffice detail: {libre_exc}" if word_error else f"LibreOffice detail: {libre_exc}"
+            raise RuntimeError(
+                f"PDF conversion unavailable. Microsoft Word COM and LibreOffice both failed. {details}"
+            ) from libre_exc
+
     try:
-        return _convert_with_libreoffice(docx_path)
-    except Exception as libre_exc:
-        details = f"Word detail: {word_error} | LibreOffice detail: {libre_exc}" if word_error else f"LibreOffice detail: {libre_exc}"
-        raise RuntimeError(
-            f"PDF conversion unavailable. Microsoft Word COM and LibreOffice both failed. {details}"
-        ) from libre_exc
+        _apply_fixed_clientele_page(pdf_path, reference_no=reference_no)
+    except Exception as exc:
+        print(f"Warning: Failed to replace static clientele page: {exc}")
+
+    return pdf_path
