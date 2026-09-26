@@ -294,6 +294,15 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
 
         # PAGE 2: Renewal Note (P#119)
         elif "Annual Subscription charges from Second year onwards" in text:
+            pPr = p.xpath("./w:pPr", namespaces=NS)
+            if pPr:
+                for ind in pPr[0].xpath("./w:ind", namespaces=NS):
+                    pPr[0].remove(ind)
+                for jc in pPr[0].xpath("./w:jc", namespaces=NS):
+                    pPr[0].remove(jc)
+                jc = etree.SubElement(pPr[0], f"{{{W_NS}}}jc")
+                jc.set(f"{{{W_NS}}}val", "left")
+
             if proposal.renewal.amount is not None:
                 runs = p.xpath("./w:r", namespaces=NS)
                 if len(runs) > 3:
