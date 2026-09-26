@@ -15,8 +15,8 @@
     "item_type": "product"
   },
   "immobilizer": {
-    "aliases": ["immobilizer"],
-    "description": "Immobilizer",
+    "aliases": ["immobilizer", "immobilizer functionality"],
+    "description": "Immobilizer Functionality",
     "item_type": "product"
   },
   "special_discount": {

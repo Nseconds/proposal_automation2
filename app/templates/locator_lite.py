@@ -22,7 +22,7 @@ NS = {
 }
 
 
-def _set_cell_text(tr, col_idx: int, text: str, clear_runs: list[int] | None = None) -> None:
+def _set_cell_text(tr, col_idx: int, text: str, clear_runs: list[int] | None = None, clear_all_extra: bool = False) -> None:
     tcs = tr.xpath("./w:tc", namespaces=NS)
     if col_idx >= len(tcs):
         return
@@ -38,20 +38,24 @@ def _set_cell_text(tr, col_idx: int, text: str, clear_runs: list[int] | None = N
         t.text = text
         if text.startswith(" ") or text.endswith(" "):
             t.set(f"{{{W_NS}}}space", "preserve")
-        return
-
-    # Set main text in first run
-    t_nodes = runs[0].xpath("./w:t", namespaces=NS)
-    if not t_nodes:
-        t = etree.SubElement(runs[0], f"{{{W_NS}}}t")
-        t.text = text
     else:
-        t_nodes[0].text = text
-    if text.startswith(" ") or text.endswith(" "):
-        t_nodes[0].set(f"{{{W_NS}}}space", "preserve")
+        t_nodes = runs[0].xpath("./w:t", namespaces=NS)
+        if not t_nodes:
+            t = etree.SubElement(runs[0], f"{{{W_NS}}}t")
+            t.text = text
+        else:
+            t_nodes[0].text = text
+        if text.startswith(" ") or text.endswith(" "):
+            t_nodes[0].set(f"{{{W_NS}}}space", "preserve")
 
-    # Clear specified extra runs
-    if clear_runs:
+    if clear_all_extra:
+        for r in runs[1:]:
+            for t in r.xpath("./w:t", namespaces=NS):
+                t.text = ""
+        for extra_p in ps[1:]:
+            for t in extra_p.xpath(".//w:t", namespaces=NS):
+                t.text = ""
+    elif clear_runs:
         for idx in clear_runs:
             if idx < len(runs):
                 for t in runs[idx].xpath("./w:t", namespaces=NS):
@@ -332,17 +336,56 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
                             flags=re.I,
                         )
 
-        # Row 3: Subtotal
+        # Dynamic Row Insertion for Extra Items (Driver ID, Immobilizer, Dashcam, Discount, etc.)
+        extra_items = [item for item in proposal.items if item.product not in ("hardware", "subscription")]
+        if extra_items and len(rows) > 2:
+            import copy
+            insertion_point = rows[2]
+            for idx, item in enumerate(extra_items, start=3):
+                new_tr = copy.deepcopy(rows[1])
+
+                # SN column (col index 0)
+                _set_cell_text(new_tr, 0, f"{idx}", clear_all_extra=True)
+
+                # Description column (col index 1)
+                desc_text = item.description or item.product.replace("_", " ").title()
+                if item.optional and "optional" not in desc_text.lower():
+                    desc_text = f"{desc_text} ( Optional )"
+                _set_cell_text(new_tr, 1, desc_text, clear_all_extra=True)
+
+                # Quantity column (col index 2)
+                _set_cell_text(new_tr, 2, f"{item.quantity:02d}", clear_all_extra=True)
+
+                # Unit Cost column (col index 3)
+                _set_cell_text(new_tr, 3, format_money(item.unit_price), clear_all_extra=True)
+
+                # Line Total column (col index 4)
+                if item.optional:
+                    tot_str = "0.00"
+                elif item.item_type == "discount":
+                    tot_str = f"-{format_money(abs(line_total(item)))}"
+                else:
+                    tot_str = format_money(line_total(item))
+
+                _set_cell_text(new_tr, 4, tot_str, clear_all_extra=True)
+
+                insertion_point.addnext(new_tr)
+                insertion_point = new_tr
+
+        # Refresh rows reference after dynamic row insertion
+        rows = tbl.xpath("./w:tr", namespaces=NS)
+
+        # Subtotal
         if len(rows) > 3:
-            _set_cell_text(rows[3], 4, format_money(calc_res.subtotal), clear_runs=[1])
+            _set_cell_text(rows[-3], 4, format_money(calc_res.subtotal), clear_runs=[1])
 
-        # Row 4: VAT
+        # VAT
         if len(rows) > 4:
-            _set_cell_text(rows[4], 4, format_money(calc_res.vat), clear_runs=[1, 2, 3])
+            _set_cell_text(rows[-2], 4, format_money(calc_res.vat), clear_runs=[1, 2, 3])
 
-        # Row 5: Total
+        # Total with VAT
         if len(rows) > 5:
-            _set_cell_text(rows[5], 4, format_money(calc_res.total), clear_runs=[1, 2, 3])
+            _set_cell_text(rows[-1], 4, format_money(calc_res.total), clear_runs=[1, 2, 3])
 
     print("\n========== PARSED DATA ==========")
     print(f"CUSTOMER_NAME = {repr(proposal.customer_name)}")

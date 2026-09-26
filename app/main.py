@@ -74,8 +74,15 @@ def analyze(raw_text: str):
         return "", "", "", "", f"### [ERROR] Parsing Error: {exc}"
 
 
-def generate_outputs():
+def generate_outputs(raw_text: str | None = None):
     proposal = STATE.get("proposal")
+    if raw_text and raw_text.strip():
+        try:
+            proposal = parse_quotation(raw_text)
+            STATE["proposal"] = proposal
+        except Exception as exc:
+            return None, None, f"### [ERROR] Parsing Error: {exc}"
+
     if proposal is None:
         return None, None, "### [ERROR] Please analyze a valid quotation first."
 
@@ -147,7 +154,7 @@ def build_app() -> gr.Blocks:
 
         generate_button.click(
             generate_outputs,
-            inputs=[],
+            inputs=[quotation_input],
             outputs=[docx_file, pdf_file, generation_status],
         )
 
