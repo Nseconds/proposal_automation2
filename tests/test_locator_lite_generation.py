@@ -189,3 +189,40 @@ Contact Name : Mr. parthip
 
         assert direct_ref_count == 2, f"Expected exactly 2 direct ref paragraphs in footer XML, got {direct_ref_count}"
 
+
+def test_cover_page_customer_name_wrapping():
+    test_cases = [
+        ("TEST CUSTOMER", "Mr. Test", "Ajmal Roshan"),
+        ("XTRA HYGIENIC PAPER MANUFACTURING", "Mr.Moby", "Ajmal Roshan"),
+        ("AL MARJAN ELECTRO MECHANICAL WORKS", "venugopal", "Umarmukthadh N"),
+        ("TESTCUSTOMERqwertyuiopasdfghjklzxcvbnm1234567890ABCDEFGHIJKLMN", "Mr. Test", "uyf"),
+    ]
+
+    for customer, contact, sales in test_cases:
+        raw = f'''
+*Quotation*
+*category* : lite
+Client name : {customer}
+Region : Dubai
+Sales Person : {sales}
+Implementation Type : locator
+Quantity : 2
+Price :
+Hw : 270
+Subs : 320
+Renewal:
+320
+Contact Name : {contact}
+'''
+        proposal = parse_quotation(raw)
+        docx_path = generate_document(proposal)
+        assert docx_path.exists()
+        info = _get_docx_text_nodes(docx_path)
+        full_text = info["raw_text"]
+        
+        # Verify single customer field integrity
+        assert customer.replace(" ", "") in full_text.replace(" ", "")
+        assert contact in full_text
+        assert sales in full_text
+
+

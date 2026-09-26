@@ -28,6 +28,8 @@ FIELD_ALIASES = {
     "contact_number": ["contact number", "contact phone", "contact mobile", "phone", "mobile", "number"],
     "contact_email": ["contact email", "email", "e-mail"],
     "note": ["note", "notes", "remarks"],
+    "renewal": ["renewal", "renewal fee", "renewal cost", "renewal price"],
+    "price": ["price", "prices"],
 }
 
 
@@ -148,24 +150,97 @@ def _parse_price_lines(lines: Iterable[str], default_quantity: int) -> list[Quot
     return items
 
 
+LABEL_TO_FIELD: dict[str, str] = {}
+for field_name, aliases in FIELD_ALIASES.items():
+    for alias in aliases:
+        normalized = alias.lower().strip("*").strip()
+        LABEL_TO_FIELD[normalized] = field_name
+
+
+def _is_recognized_label(left_text: str) -> str | None:
+    cleaned = left_text.lower().strip("*").strip()
+    return LABEL_TO_FIELD.get(cleaned)
+
+
+def _parse_raw_blocks(text: str) -> tuple[dict[str, str], list[str]]:
+    """Parse raw quotation text into structured field blocks and price section lines.
+
+    Handles multi-line values, continuation lines, and field boundaries cleanly.
+    """
+    normalized_text = text.replace("\r\n", "\n").replace("\r", "\n")
+    lines = [line.strip() for line in normalized_text.splitlines()]
+
+    field_blocks: dict[str, list[str]] = {}
+    price_lines: list[str] = []
+
+    current_field: str | None = None
+    in_price_section = False
+
+    for line in lines:
+        if not line:
+            continue
+
+        # Check if line contains a label with a colon
+        if ":" in line:
+            left, right = line.split(":", 1)
+            left_cleaned = left.strip("*").strip()
+            recognized = _is_recognized_label(left_cleaned)
+
+            if recognized is not None:
+                if recognized in {"price", "prices"}:
+                    in_price_section = True
+                    current_field = None
+                    if right.strip():
+                        price_lines.append(right.strip())
+                    continue
+
+                # Top-level recognized field
+                in_price_section = False
+                current_field = recognized
+                if recognized not in field_blocks:
+                    field_blocks[recognized] = []
+                if right.strip():
+                    field_blocks[recognized].append(right.strip())
+                continue
+
+        # Line does not contain a recognized top-level label
+        if in_price_section:
+            price_lines.append(line)
+        elif current_field is not None:
+            field_blocks[current_field].append(line)
+
+    # Join multi-line field blocks with single space and collapse extra spaces
+    joined_fields: dict[str, str] = {}
+    for k, v_lines in field_blocks.items():
+        joined_val = " ".join(v_lines)
+        joined_fields[k] = re.sub(r"\s+", " ", joined_val).strip()
+
+    return joined_fields, price_lines
+
+
+def _validate_field_boundaries(customer_name: str, contact_name: str, sales_person: str) -> None:
+    for label in ["region", "sales person", "contact name", "contact number", "contact email", "implementation type", "quantity", "renewal"]:
+        if f"{label}:" in customer_name.lower():
+            raise ValueError(f"Field boundary violation: customer_name contains '{label}:'")
+
+
 def parse_quotation(text: str) -> ProposalData:
     if not text or not text.strip():
         raise ValueError("Quotation input is empty.")
 
-    lines = [_clean(line) for line in text.splitlines()]
-    lines = [line for line in lines if line]
+    fields, price_lines = _parse_raw_blocks(text)
 
-    category = _find_field_by_aliases(lines, FIELD_ALIASES["category"])
-    customer_name = _find_field_by_aliases(lines, FIELD_ALIASES["customer_name"])
-    region = _find_field_by_aliases(lines, FIELD_ALIASES["region"])
-    sales_person = _find_field_by_aliases(lines, FIELD_ALIASES["sales_person"])
-    lead_source = _find_field_by_aliases(lines, FIELD_ALIASES["lead_source"])
-    implementation_type = _find_field_by_aliases(lines, FIELD_ALIASES["implementation_type"])
-    quantity_text = _find_field_by_aliases(lines, FIELD_ALIASES["quantity"])
-    contact_name = _find_field_by_aliases(lines, FIELD_ALIASES["contact_name"])
-    contact_number = _find_field_by_aliases(lines, FIELD_ALIASES["contact_number"])
-    contact_email = _find_field_by_aliases(lines, FIELD_ALIASES["contact_email"])
-    note = _find_field_by_aliases(lines, FIELD_ALIASES["note"])
+    category = fields.get("category", "")
+    customer_name = fields.get("customer_name", "")
+    region = fields.get("region", "")
+    sales_person = fields.get("sales_person", "")
+    lead_source = fields.get("lead_source", "")
+    implementation_type = fields.get("implementation_type", "")
+    quantity_text = fields.get("quantity", "")
+    contact_name = fields.get("contact_name", "")
+    contact_number = fields.get("contact_number", "")
+    contact_email = fields.get("contact_email", "")
+    note = fields.get("note", "")
 
     if not category:
         raise ValueError("Missing category (e.g. Category: Lite).")
@@ -180,19 +255,34 @@ def parse_quotation(text: str) -> ProposalData:
         quantity = 1
 
     # Extract price items
-    items = _parse_price_lines(lines, quantity)
+    items = _parse_price_lines(price_lines, quantity)
 
     # Extract renewal information
     renewal_amount: float | None = None
     renewal_optional = False
-    for line in lines:
-        cleaned_l = line.lower()
-        if "renewal" in cleaned_l:
-            num = _find_number(line)
-            if num is not None:
-                renewal_amount = num
-                renewal_optional = _is_optional(line)
-                break
+
+    renewal_str = fields.get("renewal", "")
+    if renewal_str:
+        num = _find_number(renewal_str)
+        if num is not None:
+            renewal_amount = num
+            renewal_optional = _is_optional(renewal_str)
+
+    if renewal_amount is None:
+        for line in price_lines:
+            if "renewal" in line.lower():
+                num = _find_number(line)
+                if num is not None:
+                    renewal_amount = num
+                    renewal_optional = _is_optional(line)
+                    break
+
+    # Debug logging for field isolation verification (Section 22)
+    print(f"[PARSER DEBUG] CUSTOMER_NAME: {repr(customer_name)}")
+    print(f"[PARSER DEBUG] CONTACT_NAME:  {repr(contact_name)}")
+    print(f"[PARSER DEBUG] PREPARED_BY:   {repr(sales_person)}")
+
+    _validate_field_boundaries(customer_name, contact_name, sales_person)
 
     proposal = ProposalData(
         category=category,
@@ -215,6 +305,7 @@ def parse_quotation(text: str) -> ProposalData:
 
     _enrich_subscription_description(proposal)
     return proposal
+
 
 
 def _enrich_subscription_description(proposal: ProposalData) -> None:

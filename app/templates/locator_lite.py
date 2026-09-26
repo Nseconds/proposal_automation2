@@ -57,7 +57,105 @@ def _set_cell_text(tr, col_idx: int, text: str, clear_runs: list[int] | None = N
                     t.text = ""
 
 
+def _format_customer_name_paragraph(p, customer_name: str) -> int:
+    runs = p.xpath("./w:r", namespaces=NS)
+    if not runs:
+        r = etree.SubElement(p, f"{{{W_NS}}}r")
+    else:
+        r = runs[0]
+
+    r.clear()
+    rpr = etree.SubElement(r, f"{{{W_NS}}}rPr")
+    rf = etree.SubElement(rpr, f"{{{W_NS}}}rFonts")
+    rf.set(f"{{{W_NS}}}ascii", "Open Sans")
+    rf.set(f"{{{W_NS}}}hAnsi", "Open Sans")
+    rf.set(f"{{{W_NS}}}cs", "Open Sans")
+    etree.SubElement(rpr, f"{{{W_NS}}}b")
+    etree.SubElement(rpr, f"{{{W_NS}}}color").set(f"{{{W_NS}}}val", "FFFFFF")
+
+    words = customer_name.split()
+    lines = []
+    current_line = []
+    current_len = 0
+
+    for word in words:
+        if len(word) > 20:
+            if current_line:
+                lines.append(" ".join(current_line))
+                current_line = []
+                current_len = 0
+            for i in range(0, len(word), 20):
+                lines.append(word[i:i+20])
+        elif current_len + len(word) + (1 if current_line else 0) <= 20:
+            current_line.append(word)
+            current_len += len(word) + (1 if len(current_line) > 1 else 0)
+        else:
+            lines.append(" ".join(current_line))
+            current_line = [word]
+            current_len = len(word)
+    if current_line:
+        lines.append(" ".join(current_line))
+
+    if not lines:
+        lines = [customer_name]
+
+    for line_idx, line_text in enumerate(lines):
+        if line_idx > 0:
+            etree.SubElement(r, f"{{{W_NS}}}br")
+        t = etree.SubElement(r, f"{{{W_NS}}}t")
+        t.text = line_text
+        if line_text.startswith(" ") or line_text.endswith(" "):
+            t.set(f"{{{W_NS}}}space", "preserve")
+
+    if len(runs) > 1:
+        for extra_r in runs[1:]:
+            for t in extra_r.xpath("./w:t", namespaces=NS):
+                t.text = ""
+
+    return len(lines)
+
+
+def _sync_to_label_paragraph(p, n_lines: int) -> None:
+    runs = p.xpath("./w:r", namespaces=NS)
+    if not runs:
+        return
+    r = runs[0]
+    for br in r.xpath("./w:br", namespaces=NS):
+        r.remove(br)
+    t_nodes = r.xpath("./w:t", namespaces=NS)
+    if t_nodes:
+        t_nodes[0].text = "To:"
+    if n_lines > 1:
+        for _ in range(n_lines - 1):
+            etree.SubElement(r, f"{{{W_NS}}}br")
+
+
+def _set_paragraph_text(p, text: str) -> None:
+    runs = p.xpath("./w:r", namespaces=NS)
+    if not runs:
+        r = etree.SubElement(p, f"{{{W_NS}}}r")
+        t = etree.SubElement(r, f"{{{W_NS}}}t")
+        t.text = text
+        if text.startswith(" ") or text.endswith(" "):
+            t.set(f"{{{W_NS}}}space", "preserve")
+        return
+
+    t_nodes = runs[0].xpath("./w:t", namespaces=NS)
+    if not t_nodes:
+        t = etree.SubElement(runs[0], f"{{{W_NS}}}t")
+        t.text = text
+    else:
+        t_nodes[0].text = text
+    if text.startswith(" ") or text.endswith(" "):
+        t_nodes[0].set(f"{{{W_NS}}}space", "preserve")
+
+    for r in runs[1:]:
+        for t in r.xpath("./w:t", namespaces=NS):
+            t.text = ""
+
+
 def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
+
     root = etree.fromstring(xml_bytes)
 
     # 1. Calculate financial items
@@ -99,13 +197,63 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
         now = date.today()
         p_date = f"{now.day} {now.strftime('%B')} {now.year}"
 
-    # Target fields update in paragraphs
+    # Print required debug output: PROPOSAL DATA BEFORE DOCUMENT EDITING
+    print("===== PROPOSAL DATA BEFORE DOCUMENT EDITING =====")
+    print(f"REFERENCE_NUMBER: {repr(proposal.reference_number)}")
+    print(f"CUSTOMER_NAME:    {repr(proposal.customer_name)}")
+    print(f"CONTACT_NAME:     {repr(proposal.contact_name)}")
+    print(f"SALES_PERSON / PREPARED_BY: {repr(proposal.sales_person)}")
+    print(f"DATE:             {repr(p_date)}")
+    print("==================================================")
+
+    # Adjust DrawingML bodyPr insets and vertical anchoring to prevent vertical clipping
+    for b in root.xpath('//*[local-name()="bodyPr"]'):
+        b.set("tIns", "0")
+        b.set("bIns", "0")
+        b.set("anchor", "t")
+
+    # Adjust VML shape heights and text-anchor
+    for shape in root.xpath('//*[local-name()="shape"]'):
+        style = shape.get("style", "")
+        if "height:" in style:
+            style_new = (
+                style.replace("height:123pt", "height:180pt")
+                .replace("height:130.25pt", "height:180pt")
+                .replace("height:112.8pt", "height:180pt")
+                .replace("v-text-anchor:bottom", "v-text-anchor:top")
+            )
+            shape.set("style", style_new)
+
+    # Adjust DrawingML ext cy height capacity
+    for wsp in root.xpath('//*[local-name()="wsp"]'):
+        for ext in wsp.xpath('.//*[local-name()="ext"]'):
+            if ext.get("cy") in ["6332", "6336"]:
+                ext.set("cy", "9500")
+
+    xml_to_text = ""
+    xml_attn_text = ""
+    xml_prepared_text = ""
+
     all_ps = root.xpath("//w:p", namespaces=NS)
+
+    # First pass: format customer name and record line count
+    n_lines = 1
+    for p in all_ps:
+        text = "".join(p.xpath(".//w:t/text()", namespaces=NS)).strip()
+        if text == "CARA JEWELLERS FZC":
+            n_lines = _format_customer_name_paragraph(p, proposal.customer_name)
+            xml_to_text = "".join(p.xpath(".//w:t/text()", namespaces=NS)).strip()
+
+    # Second pass: update remaining paragraphs
     for p_idx, p in enumerate(all_ps):
         text = "".join(p.xpath(".//w:t/text()", namespaces=NS)).strip()
 
+        # COVER: Label box "To:" sync
+        if text == "To:":
+            _sync_to_label_paragraph(p, n_lines)
+
         # COVER: Reference Number (Choice P#046 & Fallback P#063)
-        if text.startswith("CARA_4763"):
+        elif text.startswith("CARA_4763"):
             set_run_text(p, 0, proposal.reference_no)
             clear_run_text(p, 1)
             clear_run_text(p, 2)
@@ -115,18 +263,15 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
         elif text == "25 September 2026" or (text.endswith("September 2026") and len(text) < 30):
             set_run_text(p, 3, p_date)
 
-        # COVER: Customer Name (Choice P#048 & Fallback P#065)
-        elif text == "CARA JEWELLERS FZC":
-            set_run_text(p, 0, proposal.customer.name)
-
         # COVER: Contact Name (Choice P#049 & Fallback P#066)
         elif text.startswith("Mr. Amrish"):
-            set_run_text(p, 0, proposal.customer.contact_name)
-            clear_run_text(p, 1)
+            _set_paragraph_text(p, proposal.contact_name)
+            xml_attn_text = "".join(p.xpath(".//w:t/text()", namespaces=NS)).strip()
 
         # COVER: Prepared By (Choice P#050 & Fallback P#067)
         elif text == "Ajmal Roshan" and p_idx in (50, 67):
-            set_run_text(p, 0, proposal.sales_person)
+            _set_paragraph_text(p, proposal.sales_person)
+            xml_prepared_text = "".join(p.xpath(".//w:t/text()", namespaces=NS)).strip()
 
         # PAGE 2: Greeting (P#087)
         elif text.startswith("Dear Mr. Amrish,") or (text.startswith("Dear ") and text.endswith(",")):
@@ -189,6 +334,22 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
         # Row 5: Total
         if len(rows) > 5:
             _set_cell_text(rows[5], 4, fmt_num(calc_res.total), clear_runs=[1, 2, 3])
+
+    print("\n========== PARSED DATA ==========")
+    print(f"CUSTOMER_NAME = {repr(proposal.customer_name)}")
+    print(f"CONTACT_NAME = {repr(proposal.contact_name)}")
+    print(f"SALES_PERSON = {repr(proposal.sales_person)}")
+    print("==================================")
+
+    print("\n========== XML COVER DATA ==========")
+    print(f"TO = {repr(xml_to_text)}")
+    print(f"ATTN = {repr(xml_attn_text)}")
+    print(f"PREPARED_BY = {repr(xml_prepared_text)}")
+    print("====================================")
+
+    assert xml_to_text.replace(" ", "") == proposal.customer_name.replace(" ", ""), f"XML TO mismatch: got {repr(xml_to_text)}, expected {repr(proposal.customer_name)}"
+    assert xml_attn_text == proposal.contact_name, f"XML ATTN mismatch: got {repr(xml_attn_text)}, expected {repr(proposal.contact_name)}"
+    assert xml_prepared_text == proposal.sales_person, f"XML PREPARED_BY mismatch: got {repr(xml_prepared_text)}, expected {repr(proposal.sales_person)}"
 
     return etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
 

@@ -49,6 +49,22 @@ class ProposalData(BaseModel):
     def reference_number(self, value: str) -> None:
         self.reference_no = value
 
+    @property
+    def customer_name(self) -> str:
+        return self.customer.name
+
+    @customer_name.setter
+    def customer_name(self, value: str) -> None:
+        self.customer.name = value
+
+    @property
+    def contact_name(self) -> str:
+        return self.customer.contact_name
+
+    @contact_name.setter
+    def contact_name(self, value: str) -> None:
+        self.customer.contact_name = value
+
 
 
 class CalculationResult(BaseModel):
