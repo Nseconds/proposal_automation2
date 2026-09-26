@@ -9,44 +9,89 @@ from .models import CustomerInfo, ProposalData, QuotationItem, RenewalInfo
 from .reference_number import make_reference_number
 
 
-FIELD_ALIASES = {
-    "category": ["category", "cat", "*category*"],
-    "customer_name": ["client name", "client", "customer name", "customer", "company name", "company"],
-    "region": ["region", "city", "location", "emirate"],
-    "sales_person": ["sales person", "salesperson", "sales rep", "sales representative", "sales executive"],
-    "lead_source": ["lead source", "source"],
-    "implementation_type": [
-        "implementation type",
-        "implemantation type",
-        "implementation",
-        "implemantation",
-        "impl type",
-        "type",
+FIELD_ALIASES: dict[str, list[str]] = {
+    "category": ["category", "cat", "*category*", "Category", "CATEGORY"],
+    "customer_name": [
+        "client name", "client", "customer name", "customer", "company name", "company",
+        "Client Name", "Client name", "Customer Name", "Customer name"
     ],
-    "quantity": ["quantity", "qty", "no of vehicles", "number of vehicles", "vehicles"],
-    "contact_name": ["contact name", "contact person", "attn", "attention"],
-    "contact_number": ["contact number", "contact phone", "contact mobile", "phone", "mobile", "number"],
-    "contact_email": ["contact email", "email", "e-mail"],
-    "note": ["note", "notes", "remarks"],
-    "renewal": ["renewal", "renewal fee", "renewal cost", "renewal price"],
-    "price": ["price", "prices"],
+    "region": ["region", "city", "location", "emirate", "Region"],
+    "sales_person": [
+        "sales person", "salesperson", "sales rep", "sales representative", "sales executive",
+        "Sales Person", "Sales person", "Salesperson"
+    ],
+    "lead_source": ["lead source", "source", "Lead Source", "Source"],
+    "implementation_type": [
+        "implementation type", "implemantation type", "implementation", "implemantation",
+        "impl type", "type", "Implementation Type", "Implemantation Type", "Implementation"
+    ],
+    "quantity": [
+        "quantity", "qty", "no of vehicles", "number of vehicles", "vehicles",
+        "Quantity", "Qty", "QTY"
+    ],
+    "hardware_price": [
+        "hw", "hardware", "hardware price", "Hw", "HW", "Hardware", "Hardware price"
+    ],
+    "subscription_price": [
+        "subs", "sw", "subscription", "subscription price", "annual subscription",
+        "Subs", "SUBS", "Subs:", "Sw", "SW", "Subscription", "Subscription price"
+    ],
+    "renewal": [
+        "renewal", "renewal fee", "renewal cost", "renewal price", "renewal pricing",
+        "Renewal", "Renewal pricing", "Renewal Pricing"
+    ],
+    "contact_name": [
+        "contact name", "contact person", "attn", "attention",
+        "Contact Name", "Contact name"
+    ],
+    "contact_number": [
+        "contact number", "contact phone", "contact mobile", "phone", "mobile", "number",
+        "Contact Number", "Contact number"
+    ],
+    "contact_email": [
+        "contact email", "email", "e-mail", "Contact Email", "Contact email"
+    ],
+    "note": ["note", "notes", "remarks", "Note"],
+    "price": ["price", "prices", "Price", "PRICES"],
 }
+
+
+def _normalize_label(text: str) -> str:
+    cleaned = text.strip().strip("*").strip(":").strip()
+    cleaned = re.sub(r"\s+", " ", cleaned).lower()
+    return cleaned
+
+
+LABEL_TO_FIELD: dict[str, str] = {}
+for field_name, aliases in FIELD_ALIASES.items():
+    for alias in aliases:
+        LABEL_TO_FIELD[_normalize_label(alias)] = field_name
+
+
+ALL_PRODUCT_ALIASES: set[str] = set()
+for prod_id, info in PRODUCTS.items():
+    ALL_PRODUCT_ALIASES.add(_normalize_label(prod_id))
+    for alias in info.get("aliases", []):
+        ALL_PRODUCT_ALIASES.add(_normalize_label(alias))
+for alias in FIELD_ALIASES.get("hardware_price", []) + FIELD_ALIASES.get("subscription_price", []):
+    ALL_PRODUCT_ALIASES.add(_normalize_label(alias))
 
 
 def _clean(value: str) -> str:
     return re.sub(r"\s+", " ", value or "").strip()
 
 
-def _find_field_by_aliases(lines: list[str], aliases: list[str]) -> str:
-    normalized_aliases = [a.lower().strip("*") for a in aliases]
-    for line in lines:
-        if ":" not in line:
-            continue
-        left, right = line.split(":", 1)
-        cleaned_left = _clean(left).lower().strip("*").strip()
-        if cleaned_left in normalized_aliases:
-            return _clean(right)
-    return ""
+def _is_recognized_label(left_text: str) -> str | None:
+    return LABEL_TO_FIELD.get(_normalize_label(left_text))
+
+
+def _is_product_line(left: str, right: str) -> bool:
+    norm_left = _normalize_label(left)
+    if norm_left in ALL_PRODUCT_ALIASES:
+        return True
+    if _find_number(right) is not None and norm_left not in LABEL_TO_FIELD:
+        return True
+    return False
 
 
 def _find_number(text: str) -> float | None:
@@ -69,11 +114,11 @@ def _is_optional(text: str) -> bool:
 
 
 def _normalize_product(raw_name: str) -> tuple[str, str, str]:
-    cleaned = _clean(raw_name).lower().strip("*")
+    cleaned = _normalize_label(raw_name)
     for product_id, info in PRODUCTS.items():
         aliases = [product_id] + info.get("aliases", [])
         for alias in aliases:
-            if cleaned == _clean(alias).lower().strip("*"):
+            if cleaned == _normalize_label(alias):
                 return product_id, info.get("description", raw_name), info.get("item_type", "product")
     return cleaned.replace(" ", "_"), raw_name.strip(), "product"
 
@@ -93,27 +138,8 @@ def _parse_price_lines(lines: Iterable[str], default_quantity: int) -> list[Quot
             continue
 
         # Skip metadata header lines that are not pricing items
-        left_lower = name.lower()
-        if any(
-            alias in left_lower
-            for field in [
-                "category",
-                "client name",
-                "customer name",
-                "region",
-                "sales person",
-                "salesperson",
-                "source",
-                "implementation",
-                "implemantation",
-                "quantity",
-                "qty",
-                "contact",
-                "renewal",
-                "note",
-            ]
-            for alias in (FIELD_ALIASES.get(field, [field]))
-        ):
+        norm_left = _normalize_label(left)
+        if norm_left in LABEL_TO_FIELD and norm_left not in ALL_PRODUCT_ALIASES:
             continue
 
         price = _find_number(value_text)
@@ -150,18 +176,6 @@ def _parse_price_lines(lines: Iterable[str], default_quantity: int) -> list[Quot
     return items
 
 
-LABEL_TO_FIELD: dict[str, str] = {}
-for field_name, aliases in FIELD_ALIASES.items():
-    for alias in aliases:
-        normalized = alias.lower().strip("*").strip()
-        LABEL_TO_FIELD[normalized] = field_name
-
-
-def _is_recognized_label(left_text: str) -> str | None:
-    cleaned = left_text.lower().strip("*").strip()
-    return LABEL_TO_FIELD.get(cleaned)
-
-
 def _parse_raw_blocks(text: str) -> tuple[dict[str, str], list[str]]:
     """Parse raw quotation text into structured field blocks and price section lines.
 
@@ -180,21 +194,23 @@ def _parse_raw_blocks(text: str) -> tuple[dict[str, str], list[str]]:
         if not line:
             continue
 
-        # Check if line contains a label with a colon
         if ":" in line:
             left, right = line.split(":", 1)
-            left_cleaned = left.strip("*").strip()
-            recognized = _is_recognized_label(left_cleaned)
+            recognized = _is_recognized_label(left)
+
+            if recognized == "price":
+                in_price_section = True
+                current_field = None
+                if right.strip():
+                    price_lines.append(right.strip())
+                continue
+
+            if recognized in {"hardware_price", "subscription_price"} or _is_product_line(left, right):
+                price_lines.append(line)
+                current_field = None
+                continue
 
             if recognized is not None:
-                if recognized in {"price", "prices"}:
-                    in_price_section = True
-                    current_field = None
-                    if right.strip():
-                        price_lines.append(right.strip())
-                    continue
-
-                # Top-level recognized field
                 in_price_section = False
                 current_field = recognized
                 if recognized not in field_blocks:
@@ -203,13 +219,12 @@ def _parse_raw_blocks(text: str) -> tuple[dict[str, str], list[str]]:
                     field_blocks[recognized].append(right.strip())
                 continue
 
-        # Line does not contain a recognized top-level label
+        # Line does not contain a recognized label with colon
         if in_price_section:
             price_lines.append(line)
         elif current_field is not None:
             field_blocks[current_field].append(line)
 
-    # Join multi-line field blocks with single space and collapse extra spaces
     joined_fields: dict[str, str] = {}
     for k, v_lines in field_blocks.items():
         joined_val = " ".join(v_lines)
@@ -230,12 +245,17 @@ def parse_quotation(text: str) -> ProposalData:
 
     fields, price_lines = _parse_raw_blocks(text)
 
-    category = fields.get("category", "")
+    raw_category = fields.get("category", "")
+    category = raw_category.lower().strip() if raw_category else ""
+
     customer_name = fields.get("customer_name", "")
     region = fields.get("region", "")
     sales_person = fields.get("sales_person", "")
     lead_source = fields.get("lead_source", "")
-    implementation_type = fields.get("implementation_type", "")
+
+    raw_impl = fields.get("implementation_type", "")
+    implementation_type = raw_impl.lower().strip() if raw_impl else ""
+
     quantity_text = fields.get("quantity", "")
     contact_name = fields.get("contact_name", "")
     contact_number = fields.get("contact_number", "")
@@ -307,16 +327,18 @@ def parse_quotation(text: str) -> ProposalData:
     return proposal
 
 
+from .formatter import format_monthly_subscription
+
 
 def _enrich_subscription_description(proposal: ProposalData) -> None:
     for item in proposal.items:
         if item.product == "subscription":
-            monthly = item.unit_price / 12
+            monthly_str = format_monthly_subscription(item.unit_price)
             item.description = (
                 "Annual Subscription – GPS Tracking Solution [LOCATOR Lite]\n"
                 "* Access to Premium GPS Tracking Software [LOCATOR Lite]\n"
                 "* User account access via Web, iOS, and Android applications for Administrators\n"
                 "* Annual data connectivity charges for the Etisalat SIM card\n"
                 "* Detailed Training at the Customer's premise\n"
-                f"(AED {monthly:.1f}/month × 12 months)"
+                f"(AED {monthly_str}/month × 12 months)"
             )

@@ -56,11 +56,11 @@ Contact Name : Mr. Test
     assert "02 vehicles" in full_text
 
     # Verify Quotation Table Totals
-    assert "540" in full_text
-    assert "640" in full_text
-    assert "1180" in full_text
-    assert "59" in full_text
-    assert "1239" in full_text
+    assert "540.00" in full_text
+    assert "640.00" in full_text
+    assert "1,180.00" in full_text
+    assert "59.00" in full_text
+    assert "1,239.00" in full_text
 
     # Verify Renewal Note
     assert "AED320 (plus VAT)" in full_text or "AED320.00" in full_text or "320" in full_text

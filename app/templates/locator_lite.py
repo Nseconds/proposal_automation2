@@ -7,6 +7,7 @@ import zipfile
 from lxml import etree
 
 from ..calculator import calculate, line_total
+from ..formatter import format_money, format_monthly_subscription
 from ..models import ProposalData
 
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
@@ -304,36 +305,44 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
         tbl = tables[0]
         rows = tbl.xpath("./w:tr", namespaces=NS)
 
-        def fmt_num(val: float) -> str:
-            if val.is_integer():
-                return f"{int(val)}"
-            return f"{val:,.2f}"
-
         # Row 1: Hardware
         if len(rows) > 1:
             hw_row = rows[1]
             _set_cell_text(hw_row, 2, f"{hw_qty:02d}")
-            _set_cell_text(hw_row, 3, fmt_num(hw_unit), clear_runs=[1])
-            _set_cell_text(hw_row, 4, fmt_num(hw_tot), clear_runs=[1])
+            _set_cell_text(hw_row, 3, format_money(hw_unit), clear_runs=[1])
+            _set_cell_text(hw_row, 4, format_money(hw_tot), clear_runs=[1])
 
         # Row 2: Subscription
         if len(rows) > 2:
             sub_row = rows[2]
             _set_cell_text(sub_row, 2, f"{sub_qty:02d}")
-            _set_cell_text(sub_row, 3, fmt_num(sub_unit))
-            _set_cell_text(sub_row, 4, fmt_num(sub_tot))
+            _set_cell_text(sub_row, 3, format_money(sub_unit))
+            _set_cell_text(sub_row, 4, format_money(sub_tot))
+
+            # Dynamically update the monthly subscription display inside description cell (column index 1)
+            tcs = sub_row.xpath("./w:tc", namespaces=NS)
+            if len(tcs) > 1:
+                monthly_str = format_monthly_subscription(sub_unit)
+                for t in tcs[1].xpath(".//w:t", namespaces=NS):
+                    if t.text and ("month" in t.text.lower() or "aed" in t.text.lower()):
+                        t.text = re.sub(
+                            r"\(AED\s*[\d\.,]*/month\s*×\s*12\s*months\)",
+                            f"(AED {monthly_str}/month × 12 months)",
+                            t.text,
+                            flags=re.I,
+                        )
 
         # Row 3: Subtotal
         if len(rows) > 3:
-            _set_cell_text(rows[3], 4, fmt_num(calc_res.subtotal), clear_runs=[1])
+            _set_cell_text(rows[3], 4, format_money(calc_res.subtotal), clear_runs=[1])
 
         # Row 4: VAT
         if len(rows) > 4:
-            _set_cell_text(rows[4], 4, fmt_num(calc_res.vat), clear_runs=[1, 2, 3])
+            _set_cell_text(rows[4], 4, format_money(calc_res.vat), clear_runs=[1, 2, 3])
 
         # Row 5: Total
         if len(rows) > 5:
-            _set_cell_text(rows[5], 4, fmt_num(calc_res.total), clear_runs=[1, 2, 3])
+            _set_cell_text(rows[5], 4, format_money(calc_res.total), clear_runs=[1, 2, 3])
 
     print("\n========== PARSED DATA ==========")
     print(f"CUSTOMER_NAME = {repr(proposal.customer_name)}")

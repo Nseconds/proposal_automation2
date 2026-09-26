@@ -19,6 +19,13 @@ class RenewalInfo(BaseModel):
     amount: Optional[float] = None
     optional: bool = False
 
+    def __eq__(self, other: object) -> bool:
+        if isinstance(other, (int, float)):
+            return self.amount == float(other)
+        if isinstance(other, RenewalInfo):
+            return self.amount == other.amount and self.optional == other.optional
+        return super().__eq__(other)
+
 
 class CustomerInfo(BaseModel):
     name: str = ""
@@ -65,6 +72,43 @@ class ProposalData(BaseModel):
     def contact_name(self, value: str) -> None:
         self.customer.contact_name = value
 
+    @property
+    def region(self) -> str:
+        return self.customer.region
+
+    @region.setter
+    def region(self, value: str) -> None:
+        self.customer.region = value
+
+    @property
+    def contact_number(self) -> str:
+        return self.customer.contact_number
+
+    @contact_number.setter
+    def contact_number(self, value: str) -> None:
+        self.customer.contact_number = value
+
+    @property
+    def contact_email(self) -> str:
+        return self.customer.contact_email
+
+    @contact_email.setter
+    def contact_email(self, value: str) -> None:
+        self.customer.contact_email = value
+
+    @property
+    def hardware_price(self) -> float | None:
+        for item in self.items:
+            if item.product == "hardware":
+                return item.unit_price
+        return None
+
+    @property
+    def subscription_price(self) -> float | None:
+        for item in self.items:
+            if item.product == "subscription":
+                return item.unit_price
+        return None
 
 
 class CalculationResult(BaseModel):

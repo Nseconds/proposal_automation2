@@ -165,7 +165,7 @@ def _extract_reference_no_from_docx(docx_path: Path) -> str | None:
     return None
 
 
-def convert_to_pdf(docx_path: Path, reference_no: str | None = None) -> Path:
+def convert_to_pdf(docx_path: Path, reference_no: str | None = None, template_key: str = "LOCATOR Lite") -> Path:
     """Convert DOCX to PDF, preferring native Microsoft Word on Windows, then LibreOffice."""
     if reference_no is None:
         reference_no = _extract_reference_no_from_docx(docx_path)
@@ -188,9 +188,10 @@ def convert_to_pdf(docx_path: Path, reference_no: str | None = None) -> Path:
             ) from libre_exc
 
     try:
-        _apply_fixed_clientele_page(pdf_path, reference_no=reference_no)
+        from .pdf_page_assembler import assemble_pdf_page
+        assemble_pdf_page(pdf_path, template_key=template_key, reference_no=reference_no)
     except Exception as exc:
-        print(f"Warning: Failed to replace static clientele page: {exc}")
+        print(f"Warning: Failed to assemble PDF page: {exc}")
 
     return pdf_path
 

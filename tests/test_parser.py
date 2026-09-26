@@ -122,3 +122,74 @@ Implementation Type : locator
     assert proposal.sales_person == "Ajmal"
     assert proposal.customer.contact_name == "Mr. Test"
 
+
+def test_al_faz_new_format():
+    raw = """*Quotation*
+
+Category :  Lite
+
+Client Name : AL FAZ GOODS WHOLESALERS L.L.C
+
+Region: Dubai
+
+Source: Company Lead
+
+Sales person: Umarmukthadh N
+
+Implemantation Type: Locator
+
+Qty : 2  ( FMC 130)
+Hw : 280
+Sw: 290
+
+Renewal pricing : 290
+
+Contact Number: 054 500 4797
+Contact Name: Faisal
+Contact Email: info@alfaz.ae
+
+Note :
+"""
+    proposal = parse_quotation(raw)
+    result = calculate(proposal.items)
+
+    print("\n========== PARSED QUOTATION ==========")
+    print(f"CATEGORY: {proposal.category}")
+    print(f"CUSTOMER: {proposal.customer_name}")
+    print(f"REGION: {proposal.region}")
+    print(f"SOURCE: {proposal.lead_source}")
+    print(f"SALES PERSON: {proposal.sales_person}")
+    print(f"IMPLEMENTATION: {proposal.implementation_type}")
+    print(f"QUANTITY: {proposal.quantity}")
+    print(f"HARDWARE: {proposal.hardware_price}")
+    print(f"SUBSCRIPTION: {proposal.subscription_price}")
+    print(f"RENEWAL: {proposal.renewal.amount}")
+    print(f"CONTACT: {proposal.contact_name}")
+    print("======================================\n")
+
+    # Section 15 Assertions
+    assert proposal.category == "lite"
+    assert proposal.customer_name == "AL FAZ GOODS WHOLESALERS L.L.C"
+    assert proposal.region == "Dubai"
+    assert proposal.lead_source == "Company Lead"
+    assert proposal.sales_person == "Umarmukthadh N"
+    assert proposal.implementation_type == "locator"
+    assert proposal.quantity == 2
+    assert proposal.hardware_price == 280
+    assert proposal.subscription_price == 290
+    assert proposal.renewal == 290
+    assert proposal.contact_name == "Faisal"
+    assert proposal.contact_number == "054 500 4797"
+    assert proposal.contact_email == "info@alfaz.ae"
+    assert len(proposal.items) > 0
+
+    # Section 16 Calculations Assertions
+    hw_item = next(i for i in proposal.items if i.product == "hardware")
+    sub_item = next(i for i in proposal.items if i.product == "subscription")
+    assert hw_item.quantity * hw_item.unit_price == 560
+    assert sub_item.quantity * sub_item.unit_price == 580
+    assert result.subtotal == 1140
+    assert result.vat == 57
+    assert result.total == 1197
+
+
