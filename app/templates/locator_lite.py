@@ -344,13 +344,31 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
             for idx, item in enumerate(extra_items, start=3):
                 new_tr = copy.deepcopy(rows[1])
 
+                # Set row height to minimum / 540 dxa (matching subtotal/VAT rows) and ensure cantSplit
+                trPr = new_tr.xpath("./w:trPr", namespaces=NS)
+                if trPr:
+                    for trh in trPr[0].xpath("./w:trHeight", namespaces=NS):
+                        trPr[0].remove(trh)
+                    trh = etree.SubElement(trPr[0], f"{{{W_NS}}}trHeight")
+                    trh.set(f"{{{W_NS}}}val", "540")
+                    trh.set(f"{{{W_NS}}}hRule", "atLeast")
+                    if not trPr[0].xpath("./w:cantSplit", namespaces=NS):
+                        etree.SubElement(trPr[0], f"{{{W_NS}}}cantSplit")
+
                 # SN column (col index 0)
                 _set_cell_text(new_tr, 0, f"{idx}", clear_all_extra=True)
 
                 # Description column (col index 1)
                 desc_text = item.description or item.product.replace("_", " ").title()
-                if item.optional and "optional" not in desc_text.lower():
+                if item.product == "immobilizer":
+                    desc_text = "Immobilizer"
+                elif item.product == "driver_id":
+                    desc_text = "Driver identification ( i button key and reader ) Pair"
+                elif item.product == "special_discount":
+                    desc_text = "(-) Special Discount"
+                elif item.optional and "optional" not in desc_text.lower():
                     desc_text = f"{desc_text} ( Optional )"
+
                 _set_cell_text(new_tr, 1, desc_text, clear_all_extra=True)
 
                 # Quantity column (col index 2)
@@ -361,9 +379,9 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
 
                 # Line Total column (col index 4)
                 if item.optional:
-                    tot_str = "0.00"
+                    tot_str = "Optional"
                 elif item.item_type == "discount":
-                    tot_str = f"-{format_money(abs(line_total(item)))}"
+                    tot_str = format_money(abs(line_total(item)))
                 else:
                     tot_str = format_money(line_total(item))
 
