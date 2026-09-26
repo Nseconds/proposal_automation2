@@ -338,6 +338,23 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
 
         # Dynamic Row Insertion for Extra Items (Driver ID, Immobilizer, Dashcam, Discount, etc.)
         extra_items = [item for item in proposal.items if item.product not in ("hardware", "subscription")]
+        if extra_items:
+            for p_sp in root.xpath("//w:p", namespaces=NS):
+                t_val = "".join(p_sp.xpath(".//w:t/text()", namespaces=NS)).strip()
+                if (
+                    t_val.startswith("Dear ")
+                    or "We are pleased to submit" in t_val
+                    or "Annual Subscription charges from Second year" in t_val
+                ):
+                    pPr = p_sp.xpath("./w:pPr", namespaces=NS)
+                    if pPr:
+                        for sp in pPr[0].xpath("./w:spacing", namespaces=NS):
+                            pPr[0].remove(sp)
+                        sp = etree.SubElement(pPr[0], f"{{{W_NS}}}spacing")
+                        sp.set(f"{{{W_NS}}}before", "40")
+                        sp.set(f"{{{W_NS}}}after", "40")
+                        sp.set(f"{{{W_NS}}}line", "240")
+
         if extra_items and len(rows) > 2:
             import copy
             insertion_point = rows[2]
