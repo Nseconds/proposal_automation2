@@ -1,0 +1,808 @@
+{
+  "target_template": "templates/masters/LOCATOR Lite - Copy (1).docx",
+  "reference_pdf": "templates/reference/LOCATOR Lite - Copy (1).pdf",
+  "fields_count": 18,
+  "fields_inside_tables_count": 9,
+  "fields_inside_text_boxes_count": 5,
+  "fields_split_across_runs_count": 9,
+  "fields": [
+    {
+      "field_name": "REFERENCE_NUMBER",
+      "current_text": "CARA_4763/04/2025",
+      "xml_part": "word/document.xml",
+      "container": "floating_text_box",
+      "choice_paragraph_index": 46,
+      "fallback_paragraph_index": 63,
+      "table_index": null,
+      "row_index": null,
+      "cell_index": null,
+      "runs_count": 4,
+      "is_split_across_runs": true,
+      "runs_detail": [
+        {
+          "index": 0,
+          "text": "CARA_"
+        },
+        {
+          "index": 1,
+          "text": "47"
+        },
+        {
+          "index": 2,
+          "text": "6"
+        },
+        {
+          "index": 3,
+          "text": "3/04/2025"
+        }
+      ],
+      "font_name": "Open Sans",
+      "font_size_pt": null,
+      "bold": true,
+      "italic": false,
+      "color": "FFFFFF",
+      "alignment": "left",
+      "inside_text_box": true,
+      "inside_table_cell": false,
+      "is_floating": true,
+      "edit_method": "Target run text replacement across Choice (wps:wsp) and Fallback (v:textbox) nodes or set combined value in Run 0 and clear remaining runs.",
+      "risk": "MEDIUM"
+    },
+    {
+      "field_name": "DATE",
+      "current_text": "25 September 2026",
+      "xml_part": "word/document.xml",
+      "container": "floating_text_box",
+      "choice_paragraph_index": 47,
+      "fallback_paragraph_index": 64,
+      "table_index": null,
+      "row_index": null,
+      "cell_index": null,
+      "runs_count": 5,
+      "is_split_across_runs": true,
+      "runs_detail": [
+        {
+          "index": 3,
+          "text": "25 September 2026"
+        }
+      ],
+      "font_name": "Open Sans",
+      "font_size_pt": null,
+      "bold": true,
+      "italic": false,
+      "color": "FFFFFF",
+      "alignment": "left",
+      "inside_text_box": true,
+      "inside_table_cell": false,
+      "is_floating": true,
+      "edit_method": "Target Run 3 text replacement in both Choice and Fallback XML containers.",
+      "risk": "LOW"
+    },
+    {
+      "field_name": "CUSTOMER_NAME",
+      "current_text": "CARA JEWELLERS FZC",
+      "xml_part": "word/document.xml",
+      "container": "floating_text_box",
+      "choice_paragraph_index": 48,
+      "fallback_paragraph_index": 65,
+      "table_index": null,
+      "row_index": null,
+      "cell_index": null,
+      "runs_count": 1,
+      "is_split_across_runs": false,
+      "runs_detail": [
+        {
+          "index": 0,
+          "text": "CARA JEWELLERS FZC"
+        }
+      ],
+      "font_name": "Open Sans",
+      "font_size_pt": null,
+      "bold": true,
+      "italic": false,
+      "color": "FFFFFF",
+      "alignment": "left",
+      "inside_text_box": true,
+      "inside_table_cell": false,
+      "is_floating": true,
+      "edit_method": "Replace Run 0 text in Choice and Fallback XML nodes. Box width is fixed, text wraps naturally for long customer names.",
+      "risk": "MEDIUM"
+    },
+    {
+      "field_name": "CONTACT_NAME",
+      "current_text": "Mr. Amrish",
+      "xml_part": "word/document.xml",
+      "container": "floating_text_box",
+      "choice_paragraph_index": 49,
+      "fallback_paragraph_index": 66,
+      "table_index": null,
+      "row_index": null,
+      "cell_index": null,
+      "runs_count": 2,
+      "is_split_across_runs": true,
+      "runs_detail": [
+        {
+          "index": 0,
+          "text": "Mr. "
+        },
+        {
+          "index": 1,
+          "text": "Amrish"
+        }
+      ],
+      "font_name": "Open Sans",
+      "font_size_pt": null,
+      "bold": true,
+      "italic": false,
+      "color": "FFFFFF",
+      "alignment": "left",
+      "inside_text_box": true,
+      "inside_table_cell": false,
+      "is_floating": true,
+      "edit_method": "Set Run 0 to full contact name and set Run 1 to empty string.",
+      "risk": "LOW"
+    },
+    {
+      "field_name": "PREPARED_BY",
+      "current_text": "Ajmal Roshan",
+      "xml_part": "word/document.xml",
+      "container": "floating_text_box",
+      "choice_paragraph_index": 50,
+      "fallback_paragraph_index": 67,
+      "table_index": null,
+      "row_index": null,
+      "cell_index": null,
+      "runs_count": 1,
+      "is_split_across_runs": false,
+      "runs_detail": [
+        {
+          "index": 0,
+          "text": "Ajmal Roshan"
+        }
+      ],
+      "font_name": "Open Sans",
+      "font_size_pt": null,
+      "bold": true,
+      "italic": false,
+      "color": "FFFFFF",
+      "alignment": "left",
+      "inside_text_box": true,
+      "inside_table_cell": false,
+      "is_floating": true,
+      "edit_method": "Replace Run 0 text.",
+      "risk": "LOW"
+    },
+    {
+      "field_name": "GREETING_CONTACT_NAME",
+      "current_text": "Dear Mr. Amrish,",
+      "xml_part": "word/document.xml",
+      "container": "body_paragraph",
+      "choice_paragraph_index": 87,
+      "fallback_paragraph_index": null,
+      "table_index": null,
+      "row_index": null,
+      "cell_index": null,
+      "runs_count": 1,
+      "is_split_across_runs": false,
+      "runs_detail": [
+        {
+          "index": 0,
+          "text": "Dear Mr. Amrish,"
+        }
+      ],
+      "font_name": "Open Sans",
+      "font_size_pt": 12.0,
+      "bold": false,
+      "italic": false,
+      "color": "404040",
+      "alignment": "both",
+      "inside_text_box": false,
+      "inside_table_cell": false,
+      "is_floating": false,
+      "edit_method": "Replace Run 0 text with formatted greeting: Dear {contact_name},",
+      "risk": "LOW"
+    },
+    {
+      "field_name": "INTRO_CUSTOMER_NAME",
+      "current_text": "M/S CARA JEWELLERS FZC",
+      "xml_part": "word/document.xml",
+      "container": "body_paragraph",
+      "choice_paragraph_index": 88,
+      "fallback_paragraph_index": null,
+      "table_index": null,
+      "row_index": null,
+      "cell_index": null,
+      "runs_count": 3,
+      "is_split_across_runs": true,
+      "runs_detail": [
+        {
+          "index": 1,
+          "text": "M/S CARA JEWELLERS FZC"
+        }
+      ],
+      "font_name": "Open Sans",
+      "font_size_pt": 12.0,
+      "bold": false,
+      "italic": false,
+      "color": "404040",
+      "alignment": "both",
+      "inside_text_box": false,
+      "inside_table_cell": false,
+      "is_floating": false,
+      "edit_method": "Replace Run 1 text with formatted customer name.",
+      "risk": "LOW"
+    },
+    {
+      "field_name": "INTRO_QUANTITY",
+      "current_text": "03 vehicles",
+      "xml_part": "word/document.xml",
+      "container": "body_paragraph",
+      "choice_paragraph_index": 88,
+      "fallback_paragraph_index": null,
+      "table_index": null,
+      "row_index": null,
+      "cell_index": null,
+      "runs_count": 3,
+      "is_split_across_runs": true,
+      "runs_detail": [
+        {
+          "index": 2,
+          "text": " for 03 vehicles, along with the terms and conditions outlined below:"
+        }
+      ],
+      "font_name": "Open Sans",
+      "font_size_pt": 12.0,
+      "bold": false,
+      "italic": false,
+      "color": "404040",
+      "alignment": "both",
+      "inside_text_box": false,
+      "inside_table_cell": false,
+      "is_floating": false,
+      "edit_method": "Replace quantity string inside Run 2 text.",
+      "risk": "LOW"
+    },
+    {
+      "field_name": "HARDWARE_QUANTITY",
+      "current_text": "01",
+      "xml_part": "word/document.xml",
+      "container": "table_cell",
+      "choice_paragraph_index": 96,
+      "fallback_paragraph_index": null,
+      "table_index": 0,
+      "row_index": 1,
+      "cell_index": 2,
+      "runs_count": 1,
+      "is_split_across_runs": false,
+      "runs_detail": [
+        {
+          "index": 0,
+          "text": "01"
+        }
+      ],
+      "font_name": "Open Sans",
+      "font_size_pt": 11.5,
+      "bold": false,
+      "italic": false,
+      "color": "404040",
+      "alignment": "center",
+      "inside_text_box": false,
+      "inside_table_cell": true,
+      "is_floating": false,
+      "edit_method": "Replace cell paragraph Run 0 text with formatted quantity string.",
+      "risk": "LOW"
+    },
+    {
+      "field_name": "HARDWARE_UNIT_PRICE",
+      "current_text": "00.00",
+      "xml_part": "word/document.xml",
+      "container": "table_cell",
+      "choice_paragraph_index": 97,
+      "fallback_paragraph_index": null,
+      "table_index": 0,
+      "row_index": 1,
+      "cell_index": 3,
+      "runs_count": 2,
+      "is_split_across_runs": true,
+      "runs_detail": [
+        {
+          "index": 0,
+          "text": "0"
+        },
+        {
+          "index": 1,
+          "text": "0.00"
+        }
+      ],
+      "font_name": "Open Sans",
+      "font_size_pt": 11.5,
+      "bold": false,
+      "italic": false,
+      "color": "404040",
+      "alignment": "right",
+      "inside_text_box": false,
+      "inside_table_cell": true,
+      "is_floating": false,
+      "edit_method": "Set Run 0 to formatted unit price string and Run 1 to empty string.",
+      "risk": "LOW"
+    },
+    {
+      "field_name": "HARDWARE_TOTAL",
+      "current_text": "00.00",
+      "xml_part": "word/document.xml",
+      "container": "table_cell",
+      "choice_paragraph_index": 98,
+      "fallback_paragraph_index": null,
+      "table_index": 0,
+      "row_index": 1,
+      "cell_index": 4,
+      "runs_count": 2,
+      "is_split_across_runs": true,
+      "runs_detail": [
+        {
+          "index": 0,
+          "text": "0"
+        },
+        {
+          "index": 1,
+          "text": "0.00"
+        }
+      ],
+      "font_name": "Open Sans",
+      "font_size_pt": 11.5,
+      "bold": false,
+      "italic": false,
+      "color": "404040",
+      "alignment": "right",
+      "inside_text_box": false,
+      "inside_table_cell": true,
+      "is_floating": false,
+      "edit_method": "Set Run 0 to formatted total price string and Run 1 to empty string.",
+      "risk": "LOW"
+    },
+    {
+      "field_name": "SUBSCRIPTION_QUANTITY",
+      "current_text": "01",
+      "xml_part": "word/document.xml",
+      "container": "table_cell",
+      "choice_paragraph_index": 101,
+      "fallback_paragraph_index": null,
+      "table_index": 0,
+      "row_index": 2,
+      "cell_index": 2,
+      "runs_count": 1,
+      "is_split_across_runs": false,
+      "runs_detail": [
+        {
+          "index": 0,
+          "text": "01"
+        }
+      ],
+      "font_name": "Open Sans",
+      "font_size_pt": 11.5,
+      "bold": false,
+      "italic": false,
+      "color": "404040",
+      "alignment": "center",
+      "inside_text_box": false,
+      "inside_table_cell": true,
+      "is_floating": false,
+      "edit_method": "Replace Run 0 text with formatted quantity.",
+      "risk": "LOW"
+    },
+    {
+      "field_name": "SUBSCRIPTION_UNIT_PRICE",
+      "current_text": "00.00",
+      "xml_part": "word/document.xml",
+      "container": "table_cell",
+      "choice_paragraph_index": 102,
+      "fallback_paragraph_index": null,
+      "table_index": 0,
+      "row_index": 2,
+      "cell_index": 3,
+      "runs_count": 1,
+      "is_split_across_runs": false,
+      "runs_detail": [
+        {
+          "index": 0,
+          "text": "00.00"
+        }
+      ],
+      "font_name": "Open Sans",
+      "font_size_pt": 11.5,
+      "bold": false,
+      "italic": false,
+      "color": "404040",
+      "alignment": "right",
+      "inside_text_box": false,
+      "inside_table_cell": true,
+      "is_floating": false,
+      "edit_method": "Replace Run 0 text with formatted unit price.",
+      "risk": "LOW"
+    },
+    {
+      "field_name": "SUBSCRIPTION_TOTAL",
+      "current_text": "00.00",
+      "xml_part": "word/document.xml",
+      "container": "table_cell",
+      "choice_paragraph_index": 103,
+      "fallback_paragraph_index": null,
+      "table_index": 0,
+      "row_index": 2,
+      "cell_index": 4,
+      "runs_count": 1,
+      "is_split_across_runs": false,
+      "runs_detail": [
+        {
+          "index": 0,
+          "text": "00.00"
+        }
+      ],
+      "font_name": "Open Sans",
+      "font_size_pt": 11.5,
+      "bold": false,
+      "italic": false,
+      "color": "404040",
+      "alignment": "right",
+      "inside_text_box": false,
+      "inside_table_cell": true,
+      "is_floating": false,
+      "edit_method": "Replace Run 0 text with formatted line total.",
+      "risk": "LOW"
+    },
+    {
+      "field_name": "SUBTOTAL",
+      "current_text": "00.00",
+      "xml_part": "word/document.xml",
+      "container": "table_cell",
+      "choice_paragraph_index": 108,
+      "fallback_paragraph_index": null,
+      "table_index": 0,
+      "row_index": 3,
+      "cell_index": 4,
+      "runs_count": 2,
+      "is_split_across_runs": true,
+      "runs_detail": [
+        {
+          "index": 0,
+          "text": "0"
+        },
+        {
+          "index": 1,
+          "text": "0.00"
+        }
+      ],
+      "font_name": "Open Sans",
+      "font_size_pt": 11.5,
+      "bold": true,
+      "italic": false,
+      "color": "404040",
+      "alignment": "right",
+      "inside_text_box": false,
+      "inside_table_cell": true,
+      "is_floating": false,
+      "edit_method": "Set Run 0 to subtotal string and Run 1 to empty string.",
+      "risk": "LOW"
+    },
+    {
+      "field_name": "VAT",
+      "current_text": "00.00",
+      "xml_part": "word/document.xml",
+      "container": "table_cell",
+      "choice_paragraph_index": 113,
+      "fallback_paragraph_index": null,
+      "table_index": 0,
+      "row_index": 4,
+      "cell_index": 4,
+      "runs_count": 4,
+      "is_split_across_runs": true,
+      "runs_detail": [
+        {
+          "index": 0,
+          "text": "00"
+        },
+        {
+          "index": 1,
+          "text": "."
+        },
+        {
+          "index": 2,
+          "text": "0"
+        },
+        {
+          "index": 3,
+          "text": "0"
+        }
+      ],
+      "font_name": "Open Sans",
+      "font_size_pt": 11.5,
+      "bold": true,
+      "italic": false,
+      "color": "404040",
+      "alignment": "right",
+      "inside_text_box": false,
+      "inside_table_cell": true,
+      "is_floating": false,
+      "edit_method": "Set Run 0 to VAT amount string and clear Runs 1, 2, and 3.",
+      "risk": "LOW"
+    },
+    {
+      "field_name": "GRAND_TOTAL",
+      "current_text": "00.00",
+      "xml_part": "word/document.xml",
+      "container": "table_cell",
+      "choice_paragraph_index": 118,
+      "fallback_paragraph_index": null,
+      "table_index": 0,
+      "row_index": 5,
+      "cell_index": 4,
+      "runs_count": 4,
+      "is_split_across_runs": true,
+      "runs_detail": [
+        {
+          "index": 0,
+          "text": "00"
+        },
+        {
+          "index": 1,
+          "text": "."
+        },
+        {
+          "index": 2,
+          "text": "0"
+        },
+        {
+          "index": 3,
+          "text": "0"
+        }
+      ],
+      "font_name": "Open Sans",
+      "font_size_pt": 11.5,
+      "bold": true,
+      "italic": false,
+      "color": "404040",
+      "alignment": "right",
+      "inside_text_box": false,
+      "inside_table_cell": true,
+      "is_floating": false,
+      "edit_method": "Set Run 0 to grand total string and clear Runs 1, 2, and 3.",
+      "risk": "LOW"
+    },
+    {
+      "field_name": "RENEWAL_AMOUNT",
+      "current_text": "xx",
+      "xml_part": "word/document.xml",
+      "container": "body_paragraph",
+      "choice_paragraph_index": 119,
+      "fallback_paragraph_index": null,
+      "table_index": null,
+      "row_index": null,
+      "cell_index": null,
+      "runs_count": 5,
+      "is_split_across_runs": true,
+      "runs_detail": [
+        {
+          "index": 3,
+          "text": "xx"
+        }
+      ],
+      "font_name": "Open Sans",
+      "font_size_pt": 12.0,
+      "bold": false,
+      "italic": false,
+      "color": "404040",
+      "alignment": "left",
+      "inside_text_box": false,
+      "inside_table_cell": false,
+      "is_floating": false,
+      "edit_method": "Replace Run 3 text ('xx') with the renewal unit price.",
+      "risk": "LOW"
+    }
+  ],
+  "cover_labels_and_values": {
+    "labels_container": "Floating Text Box / Shape 1 (P#002-006 in Choice, P#024-028 in Fallback)",
+    "values_container": "Floating Text Box / Shape 2 (P#046-050 in Choice, P#063-067 in Fallback)",
+    "labels": [
+      {
+        "name": "Reference No:",
+        "paragraph": "P#002 / P#024",
+        "run_text": "Reference No:"
+      },
+      {
+        "name": "Date:",
+        "paragraph": "P#003 / P#025",
+        "run_text": "Date:"
+      },
+      {
+        "name": "To:",
+        "paragraph": "P#004 / P#026",
+        "run_text": "To:"
+      },
+      {
+        "name": "Attn:",
+        "paragraph": "P#005 / P#027",
+        "run_text": "Attn:"
+      },
+      {
+        "name": "Prepared by:",
+        "paragraph": "P#006 / P#028",
+        "run_text": "Prepared by:"
+      }
+    ],
+    "values": [
+      {
+        "field": "REFERENCE_NUMBER",
+        "paragraph": "P#046 / P#063",
+        "runs": [
+          "CARA_",
+          "47",
+          "6",
+          "3/04/2025"
+        ]
+      },
+      {
+        "field": "DATE",
+        "paragraph": "P#047 / P#064",
+        "runs": [
+          "",
+          "",
+          "",
+          "25 September 2026",
+          ""
+        ]
+      },
+      {
+        "field": "CUSTOMER_NAME",
+        "paragraph": "P#048 / P#065",
+        "runs": [
+          "CARA JEWELLERS FZC"
+        ]
+      },
+      {
+        "field": "CONTACT_NAME",
+        "paragraph": "P#049 / P#066",
+        "runs": [
+          "Mr. ",
+          "Amrish"
+        ]
+      },
+      {
+        "field": "PREPARED_BY",
+        "paragraph": "P#050 / P#067",
+        "runs": [
+          "Ajmal Roshan"
+        ]
+      }
+    ],
+    "structural_conclusion": "Labels and values are housed in separate floating text box shapes. Value editing only requires mutating text inside the Values Text Box (updating both DrawingML Choice and VML Fallback nodes). Labels remain completely untouched."
+  },
+  "wrapping_audit": {
+    "field": "CUSTOMER_NAME",
+    "container_type": "Floating Text Box (Shape 2)",
+    "box_width_twips": 3500,
+    "box_width_inches": 2.43,
+    "paragraph_alignment": "left",
+    "font": "Open Sans",
+    "font_size": "11pt / unassigned (inherits shape default)",
+    "line_spacing": "1.0 / single",
+    "wrapping_behavior": "Natural text wrapping within the text box boundaries.",
+    "vertical_behavior": "Text box height expands automatically downwards; subsequent paragraphs (Attn, Prepared by) adjust position downwards naturally within the container.",
+    "target_behavior_analysis": "Short customer names (e.g. ABC COMPANY) take 1 line. Long customer names (e.g. XTRA HYGIENIC PAPER MANUFACTURING) take 2+ lines and push Attn and Prepared by down inside the text box without overlapping or requiring font size reduction."
+  },
+  "quotation_table_audit": {
+    "table_index": 0,
+    "rows_count": 6,
+    "columns_count": 5,
+    "column_widths_twips": [
+      620,
+      5780,
+      1120,
+      1460,
+      1560
+    ],
+    "column_widths_inches": [
+      0.43,
+      4.01,
+      0.78,
+      1.01,
+      1.08
+    ],
+    "rows": [
+      {
+        "row_index": 0,
+        "role": "Header",
+        "cell_shading": "8DB3E2",
+        "font_bold": true,
+        "cells": [
+          "SN",
+          "Description",
+          "MOQ",
+          "Unit cost (AED)",
+          "Total in (AED)"
+        ]
+      },
+      {
+        "row_index": 1,
+        "role": "Hardware Item (FMC130)",
+        "cell_shading": "DDEBF7",
+        "font_bold": false,
+        "cells": [
+          "1",
+          "GPS Tracking Device (Teltonika FMC130 ...)",
+          "01",
+          "00.00",
+          "00.00"
+        ]
+      },
+      {
+        "row_index": 2,
+        "role": "Subscription Item (LOCATOR Lite)",
+        "cell_shading": "auto (white)",
+        "font_bold": false,
+        "cells": [
+          "2",
+          "Annual Subscription ...",
+          "01",
+          "00.00",
+          "00.00"
+        ]
+      },
+      {
+        "row_index": 3,
+        "role": "Subtotal Row",
+        "cell_shading": "DDEBF7",
+        "font_bold": true,
+        "cells": [
+          "",
+          "Subtotal",
+          "",
+          "",
+          "00.00"
+        ]
+      },
+      {
+        "row_index": 4,
+        "role": "VAT Row",
+        "cell_shading": "DDEBF7",
+        "font_bold": true,
+        "cells": [
+          "",
+          "VAT 5%",
+          "",
+          "",
+          "00.00"
+        ]
+      },
+      {
+        "row_index": 5,
+        "role": "Total Row",
+        "cell_shading": "DDEBF7",
+        "font_bold": true,
+        "cells": [
+          "",
+          "Total with VAT",
+          "",
+          "",
+          "00.00"
+        ]
+      }
+    ]
+  },
+  "row_cloning_candidate": {
+    "best_source_row_index": 1,
+    "source_row_role": "Hardware Item Row (Row 1)",
+    "justification": "Row 1 possesses full 5-cell structure, standard cell padding, explicit width declarations (620, 5780, 1120, 1460, 1560 twips), and light blue background shading (DDEBF7). Deep cloning Row 1 XML element (<w:tr>) ensures new extra rows (e.g. Driver ID, Immobilizer, Special Discount, Installation) maintain precise column alignment, borders, and typography without corrupting table structure."
+  },
+  "static_regions": [
+    "Page 1 Background Artwork & Shapes (v:shape / wps:wsp elements defining cover graphic lines and colors)",
+    "Synosys Technologies Company Logos & Header Graphics",
+    "Header and Footer XML parts (word/header1.xml, word/footer1.xml)",
+    "Page 2 Software & System Description Sections",
+    "Table 1: Delivery Time, Payment Terms, Payment Options, Warranty, Customer Support, Validity",
+    "Page 3-4 Software Features & Specifications Wording",
+    "Hardware Technical Specifications (Teltonika FMC130 specifications)",
+    "Terms and Conditions Wording",
+    "Confirmation and Acceptance Wording & Signature Lines",
+    "Benefits of GPS Tracking System Page Content & Graphic Cards"
+  ]
+}

@@ -23,7 +23,7 @@ def generate_document(proposal: ProposalData) -> Path:
     filename = f"{_safe_filename(proposal.customer.name)}_{proposal.reference_no.replace('/', '-')}.docx"
     output_path = GENERATED_DIR / filename
 
-    if template_key == "lite_locator":
+    if template_key in {"LOCATOR Lite", "lite_locator"}:
         return generate_lite(proposal, template_path, output_path)
 
     raise ValueError(f"Template adapter not implemented yet: {template_key}")

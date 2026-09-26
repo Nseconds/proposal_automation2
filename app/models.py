@@ -41,6 +41,15 @@ class ProposalData(BaseModel):
     reference_no: str = ""
     proposal_date: str = ""
 
+    @property
+    def reference_number(self) -> str:
+        return self.reference_no
+
+    @reference_number.setter
+    def reference_number(self, value: str) -> None:
+        self.reference_no = value
+
+
 
 class CalculationResult(BaseModel):
     subtotal: float

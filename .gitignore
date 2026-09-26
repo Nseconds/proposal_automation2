@@ -4,3 +4,7 @@ __pycache__/
 generated/*
 *.log
 .DS_Store
+scratch/
+*.bak
+*.tmp.*
+

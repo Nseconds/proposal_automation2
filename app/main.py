@@ -90,8 +90,9 @@ def generate_outputs():
             return str(docx_path), None, "### [ERROR] Validation Error: " + " | ".join(errors)
 
         try:
-            pdf_path = convert_to_pdf(docx_path)
+            pdf_path = convert_to_pdf(docx_path, reference_no=proposal.reference_no)
             return str(docx_path), str(pdf_path), f"### [SUCCESS] Documents Generated Successfully!\n- **DOCX**: `{docx_path}`\n- **PDF**: `{pdf_path}`"
+
         except Exception as pdf_exc:
             return (
                 str(docx_path),

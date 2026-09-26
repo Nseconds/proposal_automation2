@@ -4,3 +4,5 @@ pydantic>=2.7,<3
 lxml>=5,<7
 pytest>=8,<9
 pywin32>=306; platform_system == "Windows"
+pymupdf
+

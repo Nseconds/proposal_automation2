@@ -19,19 +19,26 @@ def select_template(category: str, implementation_type: str) -> tuple[str, Path]
             implementation_n = "locator"
 
     supported = {
-        ("lite", "locator"): "lite_locator",
+        ("lite", "locator"): "LOCATOR Lite",
+        ("lite", "rental"): "LOCATOR Lite Rental",
+        ("pro", "locator"): "LOCATOR Pro",
+        ("pro", "rental"): "LOCATOR Pro Rental",
+        ("asateel", "locator"): "ASATEEL",
+        ("asateel", ""): "ASATEEL",
+        ("asateel", "asateel"): "ASATEEL",
     }
 
     key = (category_n, implementation_n)
     if key not in supported:
         raise ValueError(
             f"No active template is configured for category='{category}' "
-            f"and implementation_type='{implementation_type}'. "
-            "Phase 1 currently supports category=lite and implementation_type=locator."
+            f"and implementation_type='{implementation_type}'."
         )
 
     template_key = supported[key]
-    path = ROOT / TEMPLATE_MAP[template_key]
+    entry = TEMPLATE_MAP[template_key]
+    docx_rel = entry["docx"] if isinstance(entry, dict) else entry
+    path = ROOT / docx_rel
     if not path.exists():
         raise FileNotFoundError(f"Template not found: {path}")
 
