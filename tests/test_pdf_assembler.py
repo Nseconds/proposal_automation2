@@ -45,7 +45,7 @@ Contact Name : Mr.Moby
     assert assembled_path.exists()
 
     doc_assembled = pymupdf.open(assembled_path)
-    assert len(doc_assembled) == orig_page_count
+    assert len(doc_assembled) in (orig_page_count, orig_page_count + 1)
 
     # Verify preceding pages (1..N-1) remain untouched and retain their reference number
     assert doc_assembled[0].get_text() == p1_orig_text

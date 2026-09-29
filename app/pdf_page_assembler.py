@@ -98,8 +98,21 @@ def assemble_pdf_page(
     ref_clientele_page = clean_static_doc[0]
     ref_rect = ref_clientele_page.rect
 
-    # Delete the dynamically generated final clientele page (page N)
-    doc.delete_page(total_pages - 1)
+    # Inspect last page content to determine if it is an empty/trailing template page
+    last_page = doc[-1]
+    last_text = last_page.get_text().strip().lower()
+
+    body_keywords = [
+        "how the locator", "additional locator", "benefits of gps", "confirmation and acceptance",
+        "terms and conditions", "hardware specification", "software specifications",
+        "quotation", "proposal for"
+    ]
+
+    has_body_content = any(kw in last_text for kw in body_keywords)
+
+    if not has_body_content:
+        # Delete empty trailing template page (page N)
+        doc.delete_page(total_pages - 1)
 
     # Insert the clean static approved PDF page directly (no runtime redaction/overlay)
     doc.insert_pdf(clean_static_doc)

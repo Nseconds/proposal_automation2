@@ -9,6 +9,7 @@ from lxml import etree
 from ..calculator import calculate, line_total
 from ..formatter import format_money, format_monthly_subscription
 from ..models import ProposalData
+from ..section_isolation import enforce_section_isolation
 
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 NS = {
@@ -529,6 +530,7 @@ def generate(proposal: ProposalData, template_path: Path, output_path: Path) -> 
             if item.filename == "word/document.xml":
                 data = _update_document_xml(data, proposal)
                 data = update_all_reference_numbers(data, ref_num)
+                data = enforce_section_isolation(data)
             elif (
                 item.filename.startswith("word/footer")
                 or item.filename.startswith("word/header")
