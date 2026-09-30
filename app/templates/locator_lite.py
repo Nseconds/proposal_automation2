@@ -557,6 +557,34 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
                 curr.getparent().remove(curr)
             curr = prev_p
 
+    # Terms & Conditions Page Isolation & Empty Spacer Paragraph Removal
+    terms_p = None
+    for p in root.xpath("//w:p", namespaces=NS):
+        text = "".join(p.xpath(".//w:t/text()", namespaces=NS)).strip()
+        if "terms and conditions:" in text.lower():
+            terms_p = p
+            break
+
+    if terms_p is not None:
+        pPr = terms_p.xpath("./w:pPr", namespaces=NS)
+        if not pPr:
+            pPr_elem = etree.Element(f"{{{W_NS}}}pPr")
+            terms_p.insert(0, pPr_elem)
+        else:
+            pPr_elem = pPr[0]
+        if not pPr_elem.xpath("./w:pageBreakBefore", namespaces=NS):
+            etree.SubElement(pPr_elem, f"{{{W_NS}}}pageBreakBefore")
+
+        curr = terms_p.getprevious()
+        while curr is not None:
+            text = "".join(curr.xpath(".//w:t/text()", namespaces=NS)).strip()
+            if text:
+                break
+            prev_p = curr.getprevious()
+            if curr.tag.endswith("p") and not text:
+                curr.getparent().remove(curr)
+            curr = prev_p
+
     print("\n========== PARSED DATA ==========")
     print(f"CUSTOMER_NAME = {repr(proposal.customer_name)}")
     print(f"CONTACT_NAME = {repr(proposal.contact_name)}")
