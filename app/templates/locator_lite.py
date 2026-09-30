@@ -13,6 +13,7 @@ from ..models import ProposalData
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 NS = {
     "w": W_NS,
+    "r": "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
     "v": "urn:schemas-microsoft-com:vml",
     "wps": "http://schemas.microsoft.com/office/word/2010/wordprocessingShape",
     "wpg": "http://schemas.microsoft.com/office/word/2010/wordprocessingGroup",
@@ -430,6 +431,130 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
         # Total with VAT
         if len(rows) > 5:
             _set_cell_text(rows[-1], 4, format_money(calc_res.total), clear_runs=[1, 2, 3])
+
+    # 1. Section 1 for Cover P#000 to isolate Cover top margin (1440 dxa / 72 pt)
+    if all_ps:
+        p0 = all_ps[0]
+        pPr = p0.xpath("./w:pPr", namespaces=NS)
+        if not pPr:
+            pPr_elem = etree.Element(f"{{{W_NS}}}pPr")
+            p0.insert(0, pPr_elem)
+        else:
+            pPr_elem = pPr[0]
+
+        if not pPr_elem.xpath("./w:sectPr", namespaces=NS):
+            cover_sectPr = etree.Element(f"{{{W_NS}}}sectPr")
+
+            h_ref = etree.SubElement(cover_sectPr, f"{{{W_NS}}}headerReference")
+            h_ref.set(f"{{{W_NS}}}type", "default")
+            h_ref.set(f"{{{NS['r']}}}id", "rId19")
+
+            f_ref = etree.SubElement(cover_sectPr, f"{{{W_NS}}}footerReference")
+            f_ref.set(f"{{{W_NS}}}type", "default")
+            f_ref.set(f"{{{NS['r']}}}id", "rId20")
+
+            pgSz = etree.SubElement(cover_sectPr, f"{{{W_NS}}}pgSz")
+            pgSz.set(f"{{{W_NS}}}w", "11906")
+            pgSz.set(f"{{{W_NS}}}h", "16838")
+            pgSz.set(f"{{{W_NS}}}code", "9")
+
+            pgMar = etree.SubElement(cover_sectPr, f"{{{W_NS}}}pgMar")
+            pgMar.set(f"{{{W_NS}}}top", "1440")
+            pgMar.set(f"{{{W_NS}}}right", "1440")
+            pgMar.set(f"{{{W_NS}}}bottom", "1440")
+            pgMar.set(f"{{{W_NS}}}left", "1134")
+            pgMar.set(f"{{{W_NS}}}header", "720")
+            pgMar.set(f"{{{W_NS}}}footer", "720")
+            pgMar.set(f"{{{W_NS}}}gutter", "0")
+
+            pPr_elem.append(cover_sectPr)
+
+    # 2. Section 2 for Body Pages to enforce top margin (2960 dxa / 148 pt) below header banner
+    body_sectPr = root.xpath("//w:body/w:sectPr", namespaces=NS)
+    if body_sectPr:
+        for child in body_sectPr[0].xpath("./w:pgMar", namespaces=NS):
+            child.set(f"{{{W_NS}}}top", "2960")
+            child.set(f"{{{W_NS}}}bottom", "720")
+
+    # Remove empty spacer paragraphs immediately preceding the quotation introduction ("Dear ...")
+    dear_p = None
+    for p in root.xpath("//w:p", namespaces=NS):
+        text = "".join(p.xpath(".//w:t/text()", namespaces=NS)).strip()
+        if text.lower().startswith("dear "):
+            dear_p = p
+            break
+
+    if dear_p is not None:
+        curr = dear_p.getprevious()
+        while curr is not None:
+            text = "".join(curr.xpath(".//w:t/text()", namespaces=NS)).strip()
+            if text:
+                break
+            prev_p = curr.getprevious()
+            if curr.tag.endswith("p") and not text:
+                curr.getparent().remove(curr)
+            curr = prev_p
+
+    # Enforce pageBreakBefore on Software Specifications section heading to keep section on a clean new page after NOTE
+    for p in root.xpath("//w:p", namespaces=NS):
+        text = "".join(p.xpath(".//w:t/text()", namespaces=NS)).strip()
+        if "software specification" in text.lower():
+            pPr = p.xpath("./w:pPr", namespaces=NS)
+            if not pPr:
+                pPr_elem = etree.Element(f"{{{W_NS}}}pPr")
+                p.insert(0, pPr_elem)
+            else:
+                pPr_elem = pPr[0]
+            if not pPr_elem.xpath("./w:pageBreakBefore", namespaces=NS):
+                etree.SubElement(pPr_elem, f"{{{W_NS}}}pageBreakBefore")
+            break
+
+    # Remove empty spacer paragraphs between NOTE and Software Specifications heading
+    note_p = None
+    for p in root.xpath("//w:p", namespaces=NS):
+        text = "".join(p.xpath(".//w:t/text()", namespaces=NS)).strip()
+        if text.lower().startswith("note:"):
+            note_p = p
+            break
+
+    if note_p is not None:
+        curr = note_p.getnext()
+        while curr is not None:
+            text = "".join(curr.xpath(".//w:t/text()", namespaces=NS)).strip()
+            if "software specification" in text.lower():
+                break
+            next_p = curr.getnext()
+            if curr.tag.endswith("p") and not text:
+                curr.getparent().remove(curr)
+            curr = next_p
+
+    # Hardware Specification Page Isolation & Empty Spacer Paragraph Removal
+    hw_p = None
+    for p in root.xpath("//w:p", namespaces=NS):
+        text = "".join(p.xpath(".//w:t/text()", namespaces=NS)).strip()
+        if "hardware specification" in text.lower():
+            hw_p = p
+            break
+
+    if hw_p is not None:
+        pPr = hw_p.xpath("./w:pPr", namespaces=NS)
+        if not pPr:
+            pPr_elem = etree.Element(f"{{{W_NS}}}pPr")
+            hw_p.insert(0, pPr_elem)
+        else:
+            pPr_elem = pPr[0]
+        if not pPr_elem.xpath("./w:pageBreakBefore", namespaces=NS):
+            etree.SubElement(pPr_elem, f"{{{W_NS}}}pageBreakBefore")
+
+        curr = hw_p.getprevious()
+        while curr is not None:
+            text = "".join(curr.xpath(".//w:t/text()", namespaces=NS)).strip()
+            if text:
+                break
+            prev_p = curr.getprevious()
+            if curr.tag.endswith("p") and not text:
+                curr.getparent().remove(curr)
+            curr = prev_p
 
     print("\n========== PARSED DATA ==========")
     print(f"CUSTOMER_NAME = {repr(proposal.customer_name)}")
