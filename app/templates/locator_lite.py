@@ -64,6 +64,34 @@ def _set_cell_text(tr, col_idx: int, text: str, clear_runs: list[int] | None = N
                     t.text = ""
 
 
+def _set_dynamic_row_white_background(tr) -> None:
+    """Set cell shading background to solid white (#FFFFFF) ONLY for cells of a newly created dynamic row.
+
+    Preserves borders, fonts, alignment, cell margins, widths, and all other XML cell formatting.
+    """
+    tcs = tr.xpath("./w:tc", namespaces=NS)
+    for tc in tcs:
+        tcPr_list = tc.xpath("./w:tcPr", namespaces=NS)
+        if tcPr_list:
+            tcPr = tcPr_list[0]
+        else:
+            tcPr = etree.Element(f"{{{W_NS}}}tcPr")
+            tc.insert(0, tcPr)
+
+        shds = tcPr.xpath("./w:shd", namespaces=NS)
+        if shds:
+            for shd in shds:
+                shd.set(f"{{{W_NS}}}val", "clear")
+                shd.set(f"{{{W_NS}}}color", "auto")
+                shd.set(f"{{{W_NS}}}fill", "FFFFFF")
+        else:
+            shd = etree.SubElement(tcPr, f"{{{W_NS}}}shd")
+            shd.set(f"{{{W_NS}}}val", "clear")
+            shd.set(f"{{{W_NS}}}color", "auto")
+            shd.set(f"{{{W_NS}}}fill", "FFFFFF")
+
+
+
 def _format_customer_name_paragraph(p, customer_name: str) -> int:
     runs = p.xpath("./w:r", namespaces=NS)
     if not runs:
@@ -414,6 +442,9 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
                     tot_str = format_money(line_total(item))
 
                 _set_cell_text(new_tr, 4, tot_str, clear_all_extra=True)
+
+                # Set dynamic product/service row background to solid white (#FFFFFF) ONLY
+                _set_dynamic_row_white_background(new_tr)
 
                 insertion_point.addnext(new_tr)
                 insertion_point = new_tr
