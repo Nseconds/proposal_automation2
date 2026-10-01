@@ -16,11 +16,11 @@ def test_format_money():
 
 
 def test_format_monthly_subscription():
-    # Truncation tests
-    assert format_monthly_subscription(290) == "24.16"  # 290/12 = 24.166666...
-    assert format_monthly_subscription(320) == "26.66"  # 320/12 = 26.666666...
-    assert format_monthly_subscription(300) == "25.00"  # 300/12 = 25.0
-    assert format_monthly_subscription(350) == "29.16"  # 350/12 = 29.166666...
+    # Precision display rules
+    assert format_monthly_subscription(290) == "24.2"   # 290/12 = 24.166666... -> >2 dec places -> 24.2
+    assert format_monthly_subscription(320) == "26.7"   # 320/12 = 26.666666... -> >2 dec places -> 26.7
+    assert format_monthly_subscription(300) == "25"     # 300/12 = 25.0 -> <=2 dec places -> 25
+    assert format_monthly_subscription(350) == "29.2"   # 350/12 = 29.166666... -> >2 dec places -> 29.2
 
 
 def test_al_faz_formatting_end_to_end():
@@ -60,7 +60,7 @@ Note :
     assert format_money(calc_res.total) == "1,197.00"
 
     sub_item = next(i for i in proposal.items if i.product == "subscription")
-    assert "(AED 24.16/month × 12 months)" in sub_item.description
+    assert "(AED 24.2/month × 12 months)" in sub_item.description
 
     docx_path = generate_document(proposal)
     assert docx_path.exists()
