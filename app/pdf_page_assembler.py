@@ -29,13 +29,19 @@ def _get_clean_clientele_asset(template_key: str = "LOCATOR Lite") -> Path:
     clean_doc.insert_pdf(ref_doc, from_page=last_page_idx, to_page=last_page_idx)
     page = clean_doc[0]
 
-    # 1. Remove reference text blocks cleanly
+    # 1. Remove reference text blocks cleanly, filling with sampled background color to prevent white box artifacts
+    pix = page.get_pixmap(dpi=150)
+    scale = 150 / 72.0
     blocks = page.get_text("blocks")
     for b in blocks:
         text_content = b[4]
         if any(kw in text_content for kw in ["CARA", "Ref No", "TC_", "STL_", "XHPM_", "TW_"]):
             line_rect = pymupdf.Rect(b[:4])
-            page.add_redact_annot(line_rect, text="", fill=None)
+            sample_x = max(0, int((line_rect.x0 - 10) * scale))
+            sample_y = int((line_rect.y0 + line_rect.height / 2) * scale)
+            c_rgb = pix.pixel(sample_x, sample_y)
+            bg_fill = (c_rgb[0] / 255.0, c_rgb[1] / 255.0, c_rgb[2] / 255.0)
+            page.add_redact_annot(line_rect, text="", fill=bg_fill)
     page.apply_redactions()
 
     # 2. Eliminate the embedded white box inside the footer banner image asset

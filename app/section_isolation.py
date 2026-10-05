@@ -91,6 +91,18 @@ def enforce_section_isolation(xml_bytes: bytes) -> bytes:
     body_sect_prs = root.xpath("//w:body/w:sectPr", namespaces=NS)
     template_body_sect_pr = body_sect_prs[0] if body_sect_prs else None
 
+    # Attach Section 1 (Cover) geometry to cover_p (P#000)
+    if cover_p is not None:
+        pPr = cover_p.xpath("./w:pPr", namespaces=NS)
+        if not pPr:
+            pPr_elem = etree.Element(f"{{{W_NS}}}pPr")
+            cover_p.insert(0, pPr_elem)
+        else:
+            pPr_elem = pPr[0]
+        for s in pPr_elem.xpath("./w:sectPr", namespaces=NS):
+            pPr_elem.remove(s)
+        pPr_elem.append(_build_sect_pr(top_margin="1440", bottom_margin="1440", template_sect_pr=template_body_sect_pr))
+
     benefits_p = None
     how_p = None
     for p in root.xpath("//w:p", namespaces=NS):
@@ -210,6 +222,7 @@ def enforce_section_isolation(xml_bytes: bytes) -> bytes:
         ("Software Specs", lambda t: "software specifications" in t.lower()),
         ("Hardware Specs", lambda t: "hardware specification" in t.lower()),
         ("Terms", lambda t: t.lower().startswith("terms and conditions")),
+        ("Rental Terms", lambda t: "rental terms" in t.lower()),
         ("Additional Features", lambda t: "additional locator features" in t.lower() or "additional features" in t.lower()),
     ]
 

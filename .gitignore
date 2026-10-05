@@ -8,3 +8,7 @@ scratch/
 *.bak
 *.tmp.*
 .pytest_cache/
+cleanup_backup_*/
+execute_safe_cleanup.py
+demo/
+
