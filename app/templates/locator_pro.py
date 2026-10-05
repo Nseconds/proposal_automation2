@@ -1,0 +1,351 @@
+from __future__ import annotations
+
+from datetime import date
+from pathlib import Path
+import re
+import zipfile
+from lxml import etree
+
+from ..calculator import calculate, line_total
+from ..formatter import format_money, format_monthly_subscription
+from ..models import ProposalData
+from ..section_isolation import enforce_section_isolation
+
+W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+NS = {
+    "w": W_NS,
+    "r": "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+    "v": "urn:schemas-microsoft-com:vml",
+    "wps": "http://schemas.microsoft.com/office/word/2010/wordprocessingShape",
+    "wpg": "http://schemas.microsoft.com/office/word/2010/wordprocessingGroup",
+    "a": "http://schemas.openxmlformats.org/drawingml/2006/main",
+    "wp": "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing",
+    "mc": "http://schemas.openxmlformats.org/markup-compatibility/2006",
+}
+
+
+def _set_cell_text(tr, col_idx: int, text: str, clear_all_extra: bool = True) -> None:
+    tcs = tr.xpath("./w:tc", namespaces=NS)
+    if col_idx >= len(tcs):
+        return
+    tc = tcs[col_idx]
+    ps = tc.xpath("./w:p", namespaces=NS)
+    if not ps:
+        return
+    p = ps[0]
+    runs = p.xpath("./w:r", namespaces=NS)
+    if not runs:
+        r = etree.SubElement(p, f"{{{W_NS}}}r")
+        t = etree.SubElement(r, f"{{{W_NS}}}t")
+        t.text = text
+        if text.startswith(" ") or text.endswith(" "):
+            t.set(f"{{{W_NS}}}space", "preserve")
+    else:
+        t_nodes = runs[0].xpath("./w:t", namespaces=NS)
+        if not t_nodes:
+            t = etree.SubElement(runs[0], f"{{{W_NS}}}t")
+            t.text = text
+        else:
+            t_nodes[0].text = text
+        if text.startswith(" ") or text.endswith(" "):
+            t_nodes[0].set(f"{{{W_NS}}}space", "preserve")
+
+    if clear_all_extra:
+        for r in runs[1:]:
+            for t in r.xpath("./w:t", namespaces=NS):
+                t.text = ""
+        for extra_p in ps[1:]:
+            for t in extra_p.xpath(".//w:t", namespaces=NS):
+                t.text = ""
+
+
+def _set_dynamic_row_white_background(tr) -> None:
+    tcs = tr.xpath("./w:tc", namespaces=NS)
+    for tc in tcs:
+        tcPr_list = tc.xpath("./w:tcPr", namespaces=NS)
+        if tcPr_list:
+            tcPr = tcPr_list[0]
+        else:
+            tcPr = etree.Element(f"{{{W_NS}}}tcPr")
+            tc.insert(0, tcPr)
+
+        shds = tcPr.xpath("./w:shd", namespaces=NS)
+        if shds:
+            for shd in shds:
+                shd.set(f"{{{W_NS}}}val", "clear")
+                shd.set(f"{{{W_NS}}}color", "auto")
+                shd.set(f"{{{W_NS}}}fill", "FFFFFF")
+        else:
+            shd = etree.SubElement(tcPr, f"{{{W_NS}}}shd")
+            shd.set(f"{{{W_NS}}}val", "clear")
+            shd.set(f"{{{W_NS}}}color", "auto")
+            shd.set(f"{{{W_NS}}}fill", "FFFFFF")
+
+
+def _format_customer_name_paragraph(p, customer_name: str) -> int:
+    runs = p.xpath("./w:r", namespaces=NS)
+    if not runs:
+        r = etree.SubElement(p, f"{{{W_NS}}}r")
+    else:
+        r = runs[0]
+
+    r.clear()
+    rpr = etree.SubElement(r, f"{{{W_NS}}}rPr")
+    rf = etree.SubElement(rpr, f"{{{W_NS}}}rFonts")
+    rf.set(f"{{{W_NS}}}ascii", "Open Sans")
+    rf.set(f"{{{W_NS}}}hAnsi", "Open Sans")
+    rf.set(f"{{{W_NS}}}cs", "Open Sans")
+    etree.SubElement(rpr, f"{{{W_NS}}}b")
+    etree.SubElement(rpr, f"{{{W_NS}}}color").set(f"{{{W_NS}}}val", "FFFFFF")
+
+    words = customer_name.split()
+    lines = []
+    current_line = []
+    current_len = 0
+
+    for word in words:
+        if len(word) > 20:
+            if current_line:
+                lines.append(" ".join(current_line))
+                current_line = []
+                current_len = 0
+            for i in range(0, len(word), 20):
+                lines.append(word[i:i+20])
+        elif current_len + len(word) + (1 if current_line else 0) <= 20:
+            current_line.append(word)
+            current_len += len(word) + (1 if len(current_line) > 1 else 0)
+        else:
+            lines.append(" ".join(current_line))
+            current_line = [word]
+            current_len = len(word)
+    if current_line:
+        lines.append(" ".join(current_line))
+
+    if not lines:
+        lines = [customer_name]
+
+    for line_idx, line_text in enumerate(lines):
+        if line_idx > 0:
+            etree.SubElement(r, f"{{{W_NS}}}br")
+        t = etree.SubElement(r, f"{{{W_NS}}}t")
+        t.text = line_text
+        if line_text.startswith(" ") or line_text.endswith(" "):
+            t.set(f"{{{W_NS}}}space", "preserve")
+
+    if len(runs) > 1:
+        for extra_r in runs[1:]:
+            for t in extra_r.xpath("./w:t", namespaces=NS):
+                t.text = ""
+
+    return len(lines)
+
+
+def _sync_to_label_paragraph(p, n_lines: int) -> None:
+    runs = p.xpath("./w:r", namespaces=NS)
+    if not runs:
+        return
+    r = runs[0]
+    for br in r.xpath("./w:br", namespaces=NS):
+        r.remove(br)
+    t_nodes = r.xpath("./w:t", namespaces=NS)
+    if t_nodes:
+        t_nodes[0].text = "To:"
+    if n_lines > 1:
+        for _ in range(n_lines - 1):
+            etree.SubElement(r, f"{{{W_NS}}}br")
+
+
+def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
+    root = etree.fromstring(xml_bytes)
+
+    hardware = next((item for item in proposal.items if item.product == "hardware"), None)
+    subscription = next((item for item in proposal.items if item.product == "subscription"), None)
+    calc_res = calculate(proposal.items)
+
+    hw_qty = hardware.quantity if hardware else proposal.quantity
+    hw_unit = hardware.unit_price if hardware else 0.0
+    hw_tot = line_total(hardware) if hardware else 0.0
+
+    sub_qty = subscription.quantity if subscription else proposal.quantity
+    sub_unit = subscription.unit_price if subscription else 0.0
+    sub_tot = line_total(subscription) if subscription else 0.0
+
+    p_date = proposal.proposal_date
+    if not p_date:
+        now = date.today()
+        p_date = f"{now.day} {now.strftime('%B')} {now.year}"
+
+    print("===== LOCATOR PRO: PROPOSAL DATA BEFORE EDITING =====")
+    print(f"REFERENCE_NUMBER: {repr(proposal.reference_no)}")
+    print(f"CUSTOMER_NAME:    {repr(proposal.customer.name)}")
+    print(f"CONTACT_NAME:     {repr(proposal.customer.contact_name)}")
+    print(f"SALES_PERSON:     {repr(proposal.sales_person)}")
+    print(f"DATE:             {repr(p_date)}")
+    print("=====================================================")
+
+    # Adjust DrawingML bodyPr insets and vertical anchoring to prevent vertical clipping
+    for b in root.xpath('//*[local-name()="bodyPr"]'):
+        b.set("tIns", "0")
+        b.set("bIns", "0")
+        b.set("anchor", "t")
+
+    # Target all paragraphs in both mc:Choice (DrawingML) and mc:Fallback (VML)
+    all_ps = root.xpath("//w:p", namespaces=NS)
+
+    # First pass: format customer name and record line count
+    n_lines = 1
+    for p in all_ps:
+        text = "".join(p.xpath(".//w:t/text()", namespaces=NS)).strip()
+        if text == "LOGIVERSE":
+            n_lines = _format_customer_name_paragraph(p, proposal.customer.name)
+
+    # Second pass: update cover metadata fields
+    for p in all_ps:
+        text = "".join(p.xpath(".//w:t/text()", namespaces=NS)).strip()
+
+        if text == "To:":
+            _sync_to_label_paragraph(p, n_lines)
+
+        elif text.startswith("LOGI_4941/08/2026") or text.startswith("LOGI_"):
+            runs = p.xpath("./w:r", namespaces=NS)
+            if runs:
+                t0 = runs[0].xpath("./w:t", namespaces=NS)
+                if t0:
+                    t0[0].text = proposal.reference_no
+                for r_extra in runs[1:]:
+                    for t_extra in r_extra.xpath("./w:t", namespaces=NS):
+                        t_extra.text = ""
+
+        elif "25 September 2026" in text:
+            runs = p.xpath("./w:r", namespaces=NS)
+            for r in runs:
+                t_nodes = r.xpath("./w:t", namespaces=NS)
+                for t in t_nodes:
+                    if "25 September 2026" in (t.text or ""):
+                        t.text = p_date
+                    elif "DATE" in (t.text or ""):
+                        t.text = ""
+
+        elif text == "Mr. Aman":
+            runs = p.xpath("./w:r", namespaces=NS)
+            if runs:
+                t0 = runs[0].xpath("./w:t", namespaces=NS)
+                if t0:
+                    t0[0].text = proposal.customer.contact_name or proposal.customer.name
+                for r_extra in runs[1:]:
+                    for t_extra in r_extra.xpath("./w:t", namespaces=NS):
+                        t_extra.text = ""
+
+
+
+    # 2. Update Salutation & Quotation Intro Paragraph
+    for p in root.xpath("//w:p", namespaces=NS):
+        p_text = "".join(p.xpath(".//text()")).strip()
+        if p_text.startswith("Dear ") and "Aman" in p_text:
+            runs = p.xpath("./w:r", namespaces=NS)
+            salutation = f"Dear {proposal.customer.contact_name or proposal.customer.name},"
+            if runs:
+                t_nodes = runs[0].xpath("./w:t", namespaces=NS)
+                if t_nodes:
+                    t_nodes[0].text = salutation
+                for r in runs[1:]:
+                    for t in r.xpath("./w:t", namespaces=NS):
+                        t.text = ""
+        elif "We are pleased to submit our best quotation" in p_text:
+            runs = p.xpath("./w:r", namespaces=NS)
+            if len(runs) >= 7:
+                # Run 2: Customer Name
+                t2 = runs[2].xpath("./w:t", namespaces=NS)
+                if t2:
+                    t2[0].text = proposal.customer.name
+                # Run 4: Quantity
+                t4 = runs[4].xpath("./w:t", namespaces=NS)
+                if t4:
+                    t4[0].text = str(proposal.quantity)
+                # Run 5 & 6: vehicle / vehicles pluralization
+                t5 = runs[5].xpath("./w:t", namespaces=NS)
+                t6 = runs[6].xpath("./w:t", namespaces=NS)
+                if t5:
+                    t5[0].text = " vehicle"
+                if t6:
+                    t6[0].text = "" if proposal.quantity == 1 else "s"
+
+    # 3. Update Quotation Table (Table 1)
+    tables = root.xpath("//w:tbl", namespaces=NS)
+    if tables:
+        q_tbl = tables[0]
+        rows = q_tbl.xpath("./w:tr", namespaces=NS)
+        if len(rows) >= 6:
+            # Row 2: Hardware
+            _set_cell_text(rows[1], 2, f"{hw_qty:02d}")
+            _set_cell_text(rows[1], 3, format_money(hw_unit))
+            _set_cell_text(rows[1], 4, format_money(hw_tot))
+
+            # Row 3: Subscription
+            _set_cell_text(rows[2], 2, f"{sub_qty:02d}")
+            _set_cell_text(rows[2], 3, format_money(sub_unit))
+            _set_cell_text(rows[2], 4, format_money(sub_tot))
+
+            # Additional dynamic pricing items if any (e.g. driver_id, immobilizer, discount)
+            extra_items = [i for i in proposal.items if i.product not in {"hardware", "subscription"}]
+            if extra_items:
+                insert_pos = 3
+                for item_idx, item in enumerate(extra_items, 1):
+                    new_row = etree.fromstring(etree.tostring(rows[2]))
+                    q_tbl.insert(insert_pos, new_row)
+                    _set_dynamic_row_white_background(new_row)
+
+                    item_qty = item.quantity
+                    item_unit = item.unit_price
+                    item_tot = line_total(item)
+
+                    _set_cell_text(new_row, 0, str(2 + item_idx))
+                    _set_cell_text(new_row, 1, item.description)
+                    _set_cell_text(new_row, 2, f"{item_qty:02d}")
+                    _set_cell_text(new_row, 3, format_money(item_unit))
+                    _set_cell_text(new_row, 4, format_money(item_tot))
+                    insert_pos += 1
+
+                rows = q_tbl.xpath("./w:tr", namespaces=NS)
+
+            # Subtotal, VAT 5%, Total with VAT Rows
+            _set_cell_text(rows[-3], 4, format_money(calc_res.subtotal))
+            _set_cell_text(rows[-2], 4, format_money(calc_res.vat))
+            _set_cell_text(rows[-1], 4, format_money(calc_res.total))
+
+    # 4. Update Renewal Note Paragraph
+    for p in root.xpath("//w:p", namespaces=NS):
+        p_text = "".join(p.xpath(".//text()")).strip()
+        if "Annual Subscription charges from Second year onwards" in p_text:
+            runs = p.xpath("./w:r", namespaces=NS)
+            if len(runs) >= 7:
+                # Run index 5 is 'xx', Run index 6 is '.00 (plus VAT)...'
+                t5 = runs[5].xpath("./w:t", namespaces=NS)
+                t6 = runs[6].xpath("./w:t", namespaces=NS)
+                ren_val = format_money(proposal.renewal.amount) if proposal.renewal.amount is not None else "360.00"
+                if t5:
+                    t5[0].text = ren_val
+                if t6:
+                    t6[0].text = " (plus VAT) per vehicle per year."
+
+    return etree.tostring(root, encoding="utf-8", xml_declaration=True)
+
+
+def generate(proposal: ProposalData, template_path: Path, output_path: Path) -> Path:
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    with zipfile.ZipFile(template_path, "r") as z_in:
+        with zipfile.ZipFile(output_path, "w", zipfile.ZIP_DEFLATED) as z_out:
+            for item in z_in.infolist():
+                data = z_in.read(item.filename)
+                if item.filename == "word/document.xml":
+                    data = _update_document_xml(data, proposal)
+                z_out.writestr(item, data)
+
+    # Apply section geometry isolation if needed
+    try:
+        enforce_section_isolation(output_path, template_key="LOCATOR Pro")
+    except Exception:
+        pass
+
+    return output_path

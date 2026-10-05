@@ -259,8 +259,19 @@ def parse_quotation(text: str) -> ProposalData:
     quantity_text = fields.get("quantity", "")
     contact_name = fields.get("contact_name", "")
     contact_number = fields.get("contact_number", "")
-    contact_email = fields.get("contact_email", "")
+    raw_contact_email = fields.get("contact_email", "")
     note = fields.get("note", "")
+
+    contact_email = ""
+    if raw_contact_email:
+        if "@" in raw_contact_email:
+            contact_email = raw_contact_email
+        else:
+            if note:
+                note = f"{note} {raw_contact_email}".strip()
+            else:
+                note = raw_contact_email.strip()
+
 
     if not category:
         raise ValueError("Missing category (e.g. Category: Lite).")
