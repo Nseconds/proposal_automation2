@@ -37,7 +37,7 @@ Contact Email : sathesh.k@easternllc.ae"""
 
 
 def test_locator_lite_rental_clientele_white_artifact_absent():
-    """Verify Page 9 (Our Clientele) contains no unintended white rectangle on the blue footer banner."""
+    """Verify Page 9 (Our Clientele) contains original blue footer background with zero white rectangle / vector drawing artifacts."""
     proposal = parse_quotation(TEST_INPUT_RENTAL)
     proposal.proposal_date = "3 October 2026"
     docx_path = generate_document(proposal)
@@ -51,22 +51,18 @@ def test_locator_lite_rental_clientele_white_artifact_absent():
     assert abs(page9_rect.width - 595.32) < 1.0, f"Page 9 width expected ~595.32 pt, got {page9_rect.width}"
     assert abs(page9_rect.height - 841.92) < 1.0, f"Page 9 height expected ~841.92 pt, got {page9_rect.height}"
 
-    # Sample pixel color in footer redaction area at pt (500, 827)
+    # Sample pixel color in former text region at pt (500, 827)
     pix = page9.get_pixmap(dpi=150)
     scale = 150 / 72.0
     px = int(500 * scale)
     py = int(827 * scale)
     c_rgb = pix.pixel(px, py)[:3]
 
-    # Verify color is blue (RGB ~ (21, 88, 237)) and NOT white (RGB > 220, 220, 220)
-    assert not (c_rgb[0] > 220 and c_rgb[1] > 220 and c_rgb[2] > 220), f"Unwanted white rectangle detected at (500, 827): RGB {c_rgb}"
-    assert c_rgb[2] > 180 and c_rgb[0] < 50, f"Expected blue footer background color, got RGB {c_rgb}"
+    # Verify original blue footer background is preserved (Blue > 180, Red < 50)
+    assert c_rgb[2] > 180 and c_rgb[0] < 50, f"Expected original blue footer background at (500, 827): RGB {c_rgb}"
 
-    # Verify drawings on Page 9 use blue background fill (not white fill (1, 1, 1))
+    # Verify zero vector drawing rectangles exist on Page 9
     drawings = page9.get_drawings()
-    for d in drawings:
-        fill = d.get("fill")
-        if fill:
-            assert fill != (1.0, 1.0, 1.0) and fill != (1, 1, 1), f"Unwanted white fill drawing detected: {d}"
+    assert len(drawings) == 0, f"Unwanted vector drawings detected on Page 9: {drawings}"
 
     doc.close()

@@ -29,50 +29,17 @@ def _get_clean_clientele_asset(template_key: str = "LOCATOR Lite") -> Path:
     clean_doc.insert_pdf(ref_doc, from_page=last_page_idx, to_page=last_page_idx)
     page = clean_doc[0]
 
-    # 1. Remove reference text blocks cleanly, filling with sampled background color to prevent white box artifacts
-    pix = page.get_pixmap(dpi=150)
-    scale = 150 / 72.0
+    # Remove dynamic reference text from the footer area cleanly:
+    # 1. add_redact_annot with fill=None ensures no vector rectangle fill/outline is drawn over the blue footer banner.
+    # 2. apply_redactions(images=0) removes only text from the text stream while leaving the underlying blue footer image 100% intact.
     blocks = page.get_text("blocks")
     for b in blocks:
         text_content = b[4]
-        if any(kw in text_content for kw in ["CARA", "Ref No", "TC_", "STL_", "XHPM_", "TW_"]):
+        if any(kw in text_content for kw in ["CARA", "Ref No", "TC_", "STL_", "XHPM_", "TW_", "LOGI_"]):
             line_rect = pymupdf.Rect(b[:4])
-            sample_x = max(0, int((line_rect.x0 - 10) * scale))
-            sample_y = int((line_rect.y0 + line_rect.height / 2) * scale)
-            c_rgb = pix.pixel(sample_x, sample_y)
-            bg_fill = (c_rgb[0] / 255.0, c_rgb[1] / 255.0, c_rgb[2] / 255.0)
-            page.add_redact_annot(line_rect, text="", fill=bg_fill)
-    page.apply_redactions()
+            page.add_redact_annot(line_rect, text="", fill=None)
 
-    # 2. Eliminate the embedded white box inside the footer banner image asset
-    for img_info in page.get_images():
-        xref = img_info[0]
-        base_img = clean_doc.extract_image(xref)
-        w, h = base_img["width"], base_img["height"]
-        if w > 1000 and 150 < h < 400:
-            import io
-            import numpy as np
-            from PIL import Image
-
-            pil_img = Image.open(io.BytesIO(base_img["image"])).convert("RGBA")
-            arr = np.array(pil_img)
-
-            sub_right = arr[int(h * 0.7):, int(w * 0.6):, :3]
-            white_mask = (sub_right[:, :, 0] > 220) & (sub_right[:, :, 1] > 220) & (sub_right[:, :, 2] > 220)
-
-            if white_mask.sum() > 50:
-                sample_y = int(h * 0.85)
-                sample_x = int(w * 0.20)
-                blue_pixel = arr[sample_y, sample_x].copy()
-
-                arr[int(h * 0.7):, int(w * 0.6):, :3][white_mask] = blue_pixel[:3]
-                if arr.shape[2] == 4:
-                    arr[int(h * 0.7):, int(w * 0.6):, 3][white_mask] = 255
-
-                fixed_pil_img = Image.fromarray(arr)
-                img_byte_arr = io.BytesIO()
-                fixed_pil_img.save(img_byte_arr, format="PNG")
-                page.replace_image(xref, stream=img_byte_arr.getvalue())
+    page.apply_redactions(images=0)
 
     clean_doc.save(str(clean_asset_path), garbage=4, deflate=True)
     clean_doc.close()
