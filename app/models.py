@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from typing import List, Optional
 from pydantic import BaseModel, Field
 
@@ -106,9 +107,54 @@ class ProposalData(BaseModel):
     @property
     def subscription_price(self) -> float | None:
         for item in self.items:
-            if item.product == "subscription":
+            if item.product in {"subscription", "rental_subscription", "pricing"}:
                 return item.unit_price
         return None
+
+    @property
+    def source(self) -> str:
+        return self.lead_source
+
+    @source.setter
+    def source(self, value: str) -> None:
+        self.lead_source = value
+
+    @property
+    def hardware(self) -> str:
+        for item in self.items:
+            if item.product and "fmc" in item.product.lower():
+                return item.product.upper()
+            if item.description and "fmc" in item.description.lower():
+                match = re.search(r"\bFMC\s*\d+\b", item.description, re.I)
+                if match:
+                    return match.group(0).replace(" ", "").upper()
+        return "FMC130"
+
+    @property
+    def monthly_rental(self) -> float:
+        for item in self.items:
+            if item.unit_price > 0:
+                if item.unit_price > 100 and item.unit_price % 12 == 0:
+                    return item.unit_price / 12.0
+                return item.unit_price
+        return 37.0
+
+    @property
+    def rental_months(self) -> int:
+        return 12
+
+    @property
+    def annual_subscription(self) -> float:
+        for item in self.items:
+            if item.unit_price > 0:
+                if item.unit_price < 100:
+                    return item.unit_price * 12.0
+                return item.unit_price
+        return 444.0
+
+    @property
+    def renewal_annual(self) -> float:
+        return self.renewal.amount if self.renewal.amount is not None else 444.0
 
 
 class CalculationResult(BaseModel):

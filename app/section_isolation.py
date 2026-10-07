@@ -197,25 +197,36 @@ def enforce_section_isolation(xml_bytes: bytes) -> bytes:
         if f"{{{W_NS}}}afterAutospacing" in sp.attrib:
             del sp.attrib[f"{{{W_NS}}}afterAutospacing"]
 
-    # 4. Tighten paragraph spacing inside "How the LOCATOR" section
-    found_how = False
+    # 4. Tighten paragraph spacing inside "Software Specifications" & "How the LOCATOR" sections
+    found_tight = False
     for p in root.xpath("//w:p", namespaces=NS):
         if p == cover_p:
             continue
-        text = "".join(p.xpath(".//w:t/text()", namespaces=NS)).strip()
-        if text.lower().startswith("how the locator makes a difference"):
-            found_how = True
+        text = "".join(p.xpath(".//w:t/text()", namespaces=NS)).strip().lower()
+        if "software specifications" in text or "how the locator makes a difference" in text:
+            found_tight = True
             continue
-        if found_how:
+        if found_tight:
+            if "hardware specification" in text or "terms and conditions" in text or "benefits of gps" in text:
+                found_tight = False
+                continue
             drawings = p.xpath(".//*[local-name()='drawing' or local-name()='shape']", namespaces=NS)
             if drawings and not text:
-                found_how = False
+                found_tight = False
                 continue
             pPr = p.xpath("./w:pPr", namespaces=NS)
-            if pPr:
-                for sp in pPr[0].xpath("./w:spacing", namespaces=NS):
-                    sp.set(f"{{{W_NS}}}before", "40")
-                    sp.set(f"{{{W_NS}}}after", "40")
+            if not pPr:
+                pPr_elem = etree.Element(f"{{{W_NS}}}pPr")
+                p.insert(0, pPr_elem)
+            else:
+                pPr_elem = pPr[0]
+            sp_list = pPr_elem.xpath("./w:spacing", namespaces=NS)
+            if not sp_list:
+                sp = etree.SubElement(pPr_elem, f"{{{W_NS}}}spacing")
+            else:
+                sp = sp_list[0]
+            sp.set(f"{{{W_NS}}}before", "0")
+            sp.set(f"{{{W_NS}}}after", "0")
 
     # 5. Section triggers requiring explicit pageBreakBefore
     pbb_triggers = [

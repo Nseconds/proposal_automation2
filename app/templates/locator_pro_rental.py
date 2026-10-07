@@ -408,7 +408,7 @@ def generate(proposal: ProposalData, template_path: Path, output_path: Path) -> 
             if item.filename == "word/document.xml":
                 data = _update_document_xml(data, proposal)
                 data = update_all_reference_numbers(data, ref_num)
-                data = enforce_section_isolation(data, template_key="LOCATOR Pro Rental")
+                data = enforce_section_isolation(data)
             elif (
                 item.filename.startswith("word/footer")
                 or item.filename.startswith("word/header")

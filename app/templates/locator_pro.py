@@ -340,12 +340,7 @@ def generate(proposal: ProposalData, template_path: Path, output_path: Path) -> 
                 data = z_in.read(item.filename)
                 if item.filename == "word/document.xml":
                     data = _update_document_xml(data, proposal)
+                    data = enforce_section_isolation(data)
                 z_out.writestr(item, data)
-
-    # Apply section geometry isolation if needed
-    try:
-        enforce_section_isolation(output_path, template_key="LOCATOR Pro")
-    except Exception:
-        pass
 
     return output_path

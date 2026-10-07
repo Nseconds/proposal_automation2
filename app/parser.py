@@ -95,6 +95,9 @@ def _is_product_line(left: str, right: str) -> bool:
 
 
 def _find_number(text: str) -> float | None:
+    mult_match = re.search(r"(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)", text, re.I)
+    if mult_match:
+        return float(mult_match.group(1)) * float(mult_match.group(2))
     match = re.search(r"[-+]?\d+(?:\.\d+)?", text.replace(",", ""))
     return float(match.group(0)) if match else None
 
@@ -152,7 +155,7 @@ def _parse_price_lines(lines: Iterable[str], default_quantity: int) -> list[Quot
 
         if product_id == "hardware":
             quantity = default_quantity
-        elif product_id == "subscription":
+        elif product_id in {"subscription", "pricing", "rental_subscription"}:
             quantity = default_quantity
             item_type = "subscription"
         elif product_id == "special_discount":

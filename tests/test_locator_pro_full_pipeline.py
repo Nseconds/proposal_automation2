@@ -84,7 +84,7 @@ def test_locator_pro_full_pipeline():
     assert docx_path.suffix == ".docx"
 
     # 7. PDF Generation & Page Count
-    pdf_path = convert_to_pdf(docx_path, reference_no=proposal.reference_no)
+    pdf_path = convert_to_pdf(docx_path, reference_no=proposal.reference_no, template_key="LOCATOR Pro")
     assert pdf_path.exists()
     assert pdf_path.suffix == ".pdf"
 
