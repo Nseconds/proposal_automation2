@@ -7,7 +7,13 @@ from .config import REFERENCE_DATE_SEPARATOR, REFERENCE_FIXED_SERIAL, REFERENCE_
 
 
 def customer_code(customer_name: str) -> str:
-    words = re.findall(r"[A-Za-z0-9]+", customer_name.upper())
+    clean_name = re.sub(
+        r"(?:[\s\-\.]*(?:L\.L\.C|S\.P\.C|F\.Z\.C|F\.Z\.E|P\.J\.S\.C)\.?)+$",
+        "",
+        customer_name,
+        flags=re.I,
+    )
+    words = re.findall(r"[A-Za-z0-9]+", clean_name.upper())
     if not words:
         return "CUS"
     code = "".join(word[0] for word in words)

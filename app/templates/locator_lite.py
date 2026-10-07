@@ -189,6 +189,15 @@ def _set_paragraph_text(p, text: str) -> None:
             t.text = ""
 
 
+def _format_attn_contact(contact_name: str) -> str:
+    if not contact_name:
+        return ""
+    c_str = contact_name.strip()
+    if re.match(r"^(Mr|Ms|Mrs|Dr|Eng|Prof)\b", c_str, re.I):
+        return c_str
+    return f"Ms.{c_str}"
+
+
 def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
 
     root = etree.fromstring(xml_bytes)
@@ -300,7 +309,7 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
 
         # COVER: Contact Name (Choice P#049 & Fallback P#066)
         elif text.startswith("Mr. Amrish"):
-            _set_paragraph_text(p, proposal.contact_name)
+            _set_paragraph_text(p, _format_attn_contact(proposal.contact_name))
             xml_attn_text = "".join(p.xpath(".//w:t/text()", namespaces=NS)).strip()
 
         # COVER: Prepared By (Choice P#050 & Fallback P#067)
@@ -629,7 +638,7 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
     print("====================================")
 
     assert xml_to_text.replace(" ", "") == proposal.customer_name.replace(" ", ""), f"XML TO mismatch: got {repr(xml_to_text)}, expected {repr(proposal.customer_name)}"
-    assert xml_attn_text == proposal.contact_name, f"XML ATTN mismatch: got {repr(xml_attn_text)}, expected {repr(proposal.contact_name)}"
+    assert xml_attn_text == _format_attn_contact(proposal.contact_name), f"XML ATTN mismatch: got {repr(xml_attn_text)}, expected {repr(_format_attn_contact(proposal.contact_name))}"
     assert xml_prepared_text == proposal.sales_person, f"XML PREPARED_BY mismatch: got {repr(xml_prepared_text)}, expected {repr(proposal.sales_person)}"
 
     return etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
