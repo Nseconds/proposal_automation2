@@ -189,10 +189,16 @@ def _extract_price_and_quantity(value_text: str, default_qty: int) -> tuple[floa
 
 def _parse_price_lines(lines: Iterable[str], default_quantity: int) -> list[QuotationItem]:
     items: list[QuotationItem] = []
+    last_header = ""
 
     for raw in lines:
         line = _clean(raw)
-        if not line or ":" not in line:
+        if not line:
+            continue
+
+        if ":" not in line:
+            if not _find_number(line):
+                last_header = line.strip("*").strip()
             continue
 
         left, right = line.split(":", 1)
@@ -211,8 +217,12 @@ def _parse_price_lines(lines: Iterable[str], default_quantity: int) -> list[Quot
             continue
 
         optional = _is_optional(value_text)
-        free_of_cost = bool(re.search(r"\b(?:free\s+of\s+cost|foc)\b|\bfree\b", value_text + " " + name, re.I))
+        free_of_cost = bool(re.search(r"\b(?:free\s+of\s+cost|foc)\b|\bfree\b", value_text + " " + name + " " + last_header, re.I))
         product_id, description, item_type = _normalize_product(name)
+
+        if last_header and last_header.lower() not in name.lower():
+            description = f"{last_header}\n{description}"
+            last_header = ""
 
         if product_id == "hardware":
             quantity = default_quantity

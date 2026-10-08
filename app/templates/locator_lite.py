@@ -334,13 +334,21 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
         # PAGE 2: Renewal Note / NOTE Section (P#119)
         elif "Annual Subscription charges from Second year onwards" in text or text.startswith("NOTE:"):
             pPr = p.xpath("./w:pPr", namespaces=NS)
-            if pPr:
-                for ind in pPr[0].xpath("./w:ind", namespaces=NS):
-                    pPr[0].remove(ind)
-                for jc in pPr[0].xpath("./w:jc", namespaces=NS):
-                    pPr[0].remove(jc)
-                jc = etree.SubElement(pPr[0], f"{{{W_NS}}}jc")
-                jc.set(f"{{{W_NS}}}val", "left")
+            if not pPr:
+                pPr_elem = etree.Element(f"{{{W_NS}}}pPr")
+                p.insert(0, pPr_elem)
+            else:
+                pPr_elem = pPr[0]
+
+            for ind in pPr_elem.xpath("./w:ind", namespaces=NS):
+                pPr_elem.remove(ind)
+            for jc in pPr_elem.xpath("./w:jc", namespaces=NS):
+                pPr_elem.remove(jc)
+            jc = etree.SubElement(pPr_elem, f"{{{W_NS}}}jc")
+            jc.set(f"{{{W_NS}}}val", "left")
+
+            if not pPr_elem.xpath("./w:keepLines", namespaces=NS):
+                etree.SubElement(pPr_elem, f"{{{W_NS}}}keepLines")
 
             ren_val = proposal.renewal.amount if proposal.renewal.amount is not None else 444.0
             ren_str = f"{ren_val:,.2f}" if isinstance(ren_val, (int, float)) else str(ren_val)
@@ -368,7 +376,6 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
                 t_head.text = "NOTE:"
 
                 etree.SubElement(r_head, f"{{{W_NS}}}br")
-                etree.SubElement(r_head, f"{{{W_NS}}}br")
 
                 # Entry a
                 r_a = etree.SubElement(p, f"{{{W_NS}}}r")
@@ -382,7 +389,6 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
                 t_a = etree.SubElement(r_a, f"{{{W_NS}}}t")
                 t_a.text = f"a. Annual Subscription charges from Second year onwards will be AED{ren_str} (plus VAT) per vehicle per year."
 
-                etree.SubElement(r_a, f"{{{W_NS}}}br")
                 etree.SubElement(r_a, f"{{{W_NS}}}br")
 
                 # Entry b
@@ -418,14 +424,14 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
                 hw_row = rows[1]
                 _set_cell_text(hw_row, 2, f"{hw_qty:02d}")
                 _set_cell_text(hw_row, 3, format_money(hw_unit), clear_runs=[1])
-                tot_str = "0.00 / Free of cost" if (hardware and hardware.free_of_cost) else format_money(hw_tot)
+                tot_str = "Free of cost" if (hardware and hardware.free_of_cost) else format_money(hw_tot)
                 _set_cell_text(hw_row, 4, tot_str, clear_runs=[1])
 
             if len(rows) > 2:
                 sub_row = rows[2]
                 _set_cell_text(sub_row, 2, f"{sub_qty:02d}")
                 _set_cell_text(sub_row, 3, format_money(sub_unit))
-                tot_str = "0.00 / Free of cost" if (subscription and subscription.free_of_cost) else format_money(sub_tot)
+                tot_str = "Free of cost" if (subscription and subscription.free_of_cost) else format_money(sub_tot)
                 _set_cell_text(sub_row, 4, tot_str)
 
                 tcs = sub_row.xpath("./w:tc", namespaces=NS)
@@ -450,19 +456,63 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
             if len(rows) > 1 and item0:
                 hw_row = rows[1]
                 desc0 = item0.description or item0.product.replace("_", " ").title()
-                _set_cell_text(hw_row, 1, desc0, clear_all_extra=True)
+                if "\n" in desc0:
+                    title, detail = desc0.split("\n", 1)
+                    tcs = hw_row.xpath("./w:tc", namespaces=NS)
+                    if len(tcs) > 1:
+                        p_desc = tcs[1].xpath("./w:p", namespaces=NS)[0]
+                        pPr_existing = p_desc.xpath("./w:pPr", namespaces=NS)
+                        p_desc.clear()
+                        if pPr_existing:
+                            p_desc.append(pPr_existing[0])
+                        else:
+                            pPr_new = etree.SubElement(p_desc, f"{{{W_NS}}}pPr")
+                            sp = etree.SubElement(pPr_new, f"{{{W_NS}}}spacing")
+                            sp.set(f"{{{W_NS}}}after", "0")
+                            sp.set(f"{{{W_NS}}}line", "240")
+                            sp.set(f"{{{W_NS}}}lineRule", "auto")
+
+                        r_t = etree.SubElement(p_desc, f"{{{W_NS}}}r")
+                        rPr_t = etree.SubElement(r_t, f"{{{W_NS}}}rPr")
+                        rf_t = etree.SubElement(rPr_t, f"{{{W_NS}}}rFonts")
+                        rf_t.set(f"{{{W_NS}}}ascii", "Open Sans")
+                        rf_t.set(f"{{{W_NS}}}hAnsi", "Open Sans")
+                        rf_t.set(f"{{{W_NS}}}cs", "Open Sans")
+                        etree.SubElement(rPr_t, f"{{{W_NS}}}b")
+                        etree.SubElement(rPr_t, f"{{{W_NS}}}bCs")
+                        etree.SubElement(rPr_t, f"{{{W_NS}}}color").set(f"{{{W_NS}}}val", "000000")
+                        etree.SubElement(rPr_t, f"{{{W_NS}}}sz").set(f"{{{W_NS}}}val", "23")
+                        etree.SubElement(rPr_t, f"{{{W_NS}}}szCs").set(f"{{{W_NS}}}val", "23")
+                        t_t = etree.SubElement(r_t, f"{{{W_NS}}}t")
+                        t_t.text = title.strip()
+
+                        r_br = etree.SubElement(p_desc, f"{{{W_NS}}}r")
+                        etree.SubElement(r_br, f"{{{W_NS}}}br")
+
+                        r_d = etree.SubElement(p_desc, f"{{{W_NS}}}r")
+                        rPr_d = etree.SubElement(r_d, f"{{{W_NS}}}rPr")
+                        rf_d = etree.SubElement(rPr_d, f"{{{W_NS}}}rFonts")
+                        rf_d.set(f"{{{W_NS}}}ascii", "Open Sans")
+                        rf_d.set(f"{{{W_NS}}}hAnsi", "Open Sans")
+                        rf_d.set(f"{{{W_NS}}}cs", "Open Sans")
+                        etree.SubElement(rPr_d, f"{{{W_NS}}}color").set(f"{{{W_NS}}}val", "000000")
+                        etree.SubElement(rPr_d, f"{{{W_NS}}}sz").set(f"{{{W_NS}}}val", "23")
+                        etree.SubElement(rPr_d, f"{{{W_NS}}}szCs").set(f"{{{W_NS}}}val", "23")
+                        t_d = etree.SubElement(r_d, f"{{{W_NS}}}t")
+                        t_d.text = detail.strip()
+                else:
+                    _set_cell_text(hw_row, 1, desc0, clear_all_extra=True)
+
                 _set_cell_text(hw_row, 2, f"{item0.quantity:02d}", clear_all_extra=True)
                 _set_cell_text(hw_row, 3, format_money(item0.unit_price), clear_all_extra=True)
-                tot0 = "0.00 / Free of cost" if item0.free_of_cost else format_money(line_total(item0))
+                tot0 = "Free of cost" if item0.free_of_cost else format_money(line_total(item0))
                 _set_cell_text(hw_row, 4, tot0, clear_all_extra=True)
 
             if len(rows) > 2 and item1:
                 sub_row = rows[2]
-                desc1 = item1.description or item1.product.replace("_", " ").title()
-                _set_cell_text(sub_row, 1, desc1, clear_all_extra=True)
                 _set_cell_text(sub_row, 2, f"{item1.quantity:02d}", clear_all_extra=True)
                 _set_cell_text(sub_row, 3, format_money(item1.unit_price), clear_all_extra=True)
-                tot1 = "0.00 / Free of cost" if item1.free_of_cost else format_money(line_total(item1))
+                tot1 = "Free of cost" if item1.free_of_cost else format_money(line_total(item1))
                 _set_cell_text(sub_row, 4, tot1, clear_all_extra=True)
 
                 if item1.product == "subscription":
@@ -477,6 +527,9 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
                                     t.text,
                                     flags=re.I,
                                 )
+                else:
+                    desc1 = item1.description or item1.product.replace("_", " ").title()
+                    _set_cell_text(sub_row, 1, desc1, clear_all_extra=True)
 
             extra_items = items_list[2:] if len(items_list) > 2 else []
             start_sn = 3
