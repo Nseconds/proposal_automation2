@@ -89,6 +89,8 @@ def _is_product_line(left: str, right: str) -> bool:
     norm_left = _normalize_label(left)
     if norm_left in ALL_PRODUCT_ALIASES:
         return True
+    if re.search(r"\b(?:line\s*\d+|note|notes|remark|remarks|comment|comments|instruction|instructions)\b", norm_left, re.I):
+        return False
     if _find_number(right) is not None and norm_left not in LABEL_TO_FIELD:
         return True
     return False
@@ -126,6 +128,65 @@ def _normalize_product(raw_name: str) -> tuple[str, str, str]:
     return cleaned.replace(" ", "_"), raw_name.strip(), "product"
 
 
+def _clean_user_note(raw_note: str) -> str:
+    if not raw_note:
+        return ""
+    cleaned = raw_note.strip()
+    pattern = r"^(?:please\s+)?(?:mention|add|include|put)\s+(?:in|to|under)?\s*(?:the\s+)?notes?\s*[:,\-\s]*"
+    cleaned = re.sub(pattern, "", cleaned, flags=re.I).strip()
+    return cleaned
+
+
+def _extract_price_and_quantity(value_text: str, default_qty: int) -> tuple[float | None, int]:
+    # Check for annual rental expression like "( 37 x 12 = 444 AED per year)" or "37 x 12 = 444"
+    rental_annual_match = re.search(r"=\s*(\d+(?:\.\d+)?)\s*(?:aed|dhs|per\s+year)?", value_text, re.I)
+    if rental_annual_match and ("month" in value_text.lower() or "per year" in value_text.lower()):
+        annual_price = float(rental_annual_match.group(1))
+        qty = _find_quantity(value_text, default_qty)
+        return annual_price, qty
+
+    # Check for "37 x 12" or "37 * 12" without nos/qty units
+    mult_12_match = re.search(r"(\d+(?:\.\d+)?)\s*[x×*]\s*12\b", value_text, re.I)
+    if mult_12_match and not re.search(r"\b(?:nos?|qty|vehicles?|units?)\b", value_text, re.I):
+        annual_price = float(mult_12_match.group(1)) * 12.0
+        qty = default_qty
+        return annual_price, qty
+
+    parts = re.split(r"\s*[x×*]\s*", value_text, maxsplit=1)
+    if len(parts) == 2:
+        left, right = parts[0], parts[1]
+        num_left = re.search(r"[-+]?\d+(?:\.\d+)?", left.replace(",", ""))
+        num_right = re.search(r"[-+]?\d+(?:\.\d+)?", right.replace(",", ""))
+
+        if num_left and num_right:
+            val_left = float(num_left.group(0))
+            val_right = float(num_right.group(0))
+
+            left_has_qty = bool(re.search(r"\b(?:nos?|qty|vehicles?|units?)\b", left, re.I))
+            right_has_qty = bool(re.search(r"\b(?:nos?|qty|vehicles?|units?)\b", right, re.I))
+
+            left_has_curr = bool(re.search(r"\b(?:aed|dhs|dhms)\b", left, re.I))
+            right_has_curr = bool(re.search(r"\b(?:aed|dhs|dhms)\b", right, re.I))
+
+            if left_has_qty and not right_has_qty:
+                return val_right, int(val_left)
+            elif right_has_qty and not left_has_qty:
+                return val_left, int(val_right)
+            elif left_has_curr and not right_has_curr:
+                return val_left, int(val_right)
+            elif right_has_curr and not left_has_curr:
+                return val_right, int(val_left)
+            else:
+                if val_right < val_left or right.strip().startswith("0"):
+                    return val_left, int(val_right)
+                else:
+                    return val_right, int(val_left)
+
+    num = _find_number(value_text)
+    qty = _find_quantity(value_text, default_qty)
+    return num, qty
+
+
 def _parse_price_lines(lines: Iterable[str], default_quantity: int) -> list[QuotationItem]:
     items: list[QuotationItem] = []
 
@@ -145,12 +206,12 @@ def _parse_price_lines(lines: Iterable[str], default_quantity: int) -> list[Quot
         if norm_left in LABEL_TO_FIELD and norm_left not in ALL_PRODUCT_ALIASES:
             continue
 
-        price = _find_number(value_text)
+        price, quantity = _extract_price_and_quantity(value_text, default_quantity)
         if price is None:
             continue
 
         optional = _is_optional(value_text)
-        quantity = _find_quantity(value_text, default_quantity)
+        free_of_cost = bool(re.search(r"\b(?:free\s+of\s+cost|foc)\b|\bfree\b", value_text + " " + name, re.I))
         product_id, description, item_type = _normalize_product(name)
 
         if product_id == "hardware":
@@ -172,6 +233,7 @@ def _parse_price_lines(lines: Iterable[str], default_quantity: int) -> list[Quot
                 unit_price=price,
                 optional=optional,
                 included=not optional,
+                free_of_cost=free_of_cost,
                 item_type=item_type,
             )
         )
@@ -257,13 +319,21 @@ def parse_quotation(text: str) -> ProposalData:
     lead_source = fields.get("lead_source", "")
 
     raw_impl = fields.get("implementation_type", "")
-    implementation_type = raw_impl.lower().strip() if raw_impl else ""
+    if raw_impl:
+        if raw_impl.lower().strip() in {"locator", "space", "purchased", "standard", "standard locator"}:
+            implementation_type = "locator"
+        elif "migration" in raw_impl.lower():
+            implementation_type = raw_impl.strip()
+        else:
+            implementation_type = raw_impl.strip()
+    else:
+        implementation_type = ""
 
     quantity_text = fields.get("quantity", "")
     contact_name = fields.get("contact_name", "")
     contact_number = fields.get("contact_number", "")
     raw_contact_email = fields.get("contact_email", "")
-    note = fields.get("note", "")
+    note = _clean_user_note(fields.get("note", ""))
 
     contact_email = ""
     if raw_contact_email:

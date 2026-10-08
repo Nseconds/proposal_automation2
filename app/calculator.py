@@ -5,7 +5,7 @@ from .models import CalculationResult, QuotationItem
 
 
 def line_total(item: QuotationItem) -> float:
-    if not item.included:
+    if not item.included or item.free_of_cost:
         return 0.0
 
     value = item.quantity * item.unit_price

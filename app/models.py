@@ -12,6 +12,7 @@ class QuotationItem(BaseModel):
     unit_price: float = Field(default=0.0, ge=0)
     optional: bool = False
     included: bool = True
+    free_of_cost: bool = False
     item_type: str = "product"
     image: Optional[str] = None
 
@@ -56,6 +57,14 @@ class ProposalData(BaseModel):
     @reference_number.setter
     def reference_number(self, value: str) -> None:
         self.reference_no = value
+
+    @property
+    def user_note(self) -> str:
+        return self.note
+
+    @user_note.setter
+    def user_note(self, value: str) -> None:
+        self.note = value
 
     @property
     def customer_name(self) -> str:

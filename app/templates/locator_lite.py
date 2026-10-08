@@ -331,8 +331,8 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
                     qty_str = f"{proposal.quantity:02d}" if proposal.quantity > 1 else f"{proposal.quantity}"
                     t_nodes[0].text = re.sub(r"\d+ vehicles?", f"{qty_str} vehicles", t_nodes[0].text)
 
-        # PAGE 2: Renewal Note (P#119)
-        elif "Annual Subscription charges from Second year onwards" in text:
+        # PAGE 2: Renewal Note / NOTE Section (P#119)
+        elif "Annual Subscription charges from Second year onwards" in text or text.startswith("NOTE:"):
             pPr = p.xpath("./w:pPr", namespaces=NS)
             if pPr:
                 for ind in pPr[0].xpath("./w:ind", namespaces=NS):
@@ -342,14 +342,68 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
                 jc = etree.SubElement(pPr[0], f"{{{W_NS}}}jc")
                 jc.set(f"{{{W_NS}}}val", "left")
 
-            if proposal.renewal.amount is not None:
-                runs = p.xpath("./w:r", namespaces=NS)
-                if len(runs) > 3:
-                    t_nodes = runs[3].xpath("./w:t", namespaces=NS)
-                    if t_nodes:
-                        ren_val = proposal.renewal.amount
-                        ren_str = f"{ren_val:g}" if isinstance(ren_val, (int, float)) else str(ren_val)
-                        t_nodes[0].text = ren_str
+            ren_val = proposal.renewal.amount if proposal.renewal.amount is not None else 444.0
+            ren_str = f"{ren_val:,.2f}" if isinstance(ren_val, (int, float)) else str(ren_val)
+
+            user_note = proposal.user_note.strip() if proposal.user_note else ""
+
+            if user_note:
+                # Combined NOTE: automatic renewal note (a.) + user_note (b.)
+                pPr_elem = pPr[0] if pPr else None
+                p.clear()
+                if pPr_elem is not None:
+                    p.append(pPr_elem)
+
+                # Heading "NOTE:"
+                r_head = etree.SubElement(p, f"{{{W_NS}}}r")
+                rPr_head = etree.SubElement(r_head, f"{{{W_NS}}}rPr")
+                rf = etree.SubElement(rPr_head, f"{{{W_NS}}}rFonts")
+                rf.set(f"{{{W_NS}}}ascii", "Open Sans")
+                rf.set(f"{{{W_NS}}}hAnsi", "Open Sans")
+                rf.set(f"{{{W_NS}}}cs", "Open Sans")
+                etree.SubElement(rPr_head, f"{{{W_NS}}}b")
+                etree.SubElement(rPr_head, f"{{{W_NS}}}sz").set(f"{{{W_NS}}}val", "24")
+                etree.SubElement(rPr_head, f"{{{W_NS}}}szCs").set(f"{{{W_NS}}}val", "24")
+                t_head = etree.SubElement(r_head, f"{{{W_NS}}}t")
+                t_head.text = "NOTE:"
+
+                etree.SubElement(r_head, f"{{{W_NS}}}br")
+                etree.SubElement(r_head, f"{{{W_NS}}}br")
+
+                # Entry a
+                r_a = etree.SubElement(p, f"{{{W_NS}}}r")
+                rPr_a = etree.SubElement(r_a, f"{{{W_NS}}}rPr")
+                rf_a = etree.SubElement(rPr_a, f"{{{W_NS}}}rFonts")
+                rf_a.set(f"{{{W_NS}}}ascii", "Open Sans")
+                rf_a.set(f"{{{W_NS}}}hAnsi", "Open Sans")
+                rf_a.set(f"{{{W_NS}}}cs", "Open Sans")
+                etree.SubElement(rPr_a, f"{{{W_NS}}}sz").set(f"{{{W_NS}}}val", "24")
+                etree.SubElement(rPr_a, f"{{{W_NS}}}szCs").set(f"{{{W_NS}}}val", "24")
+                t_a = etree.SubElement(r_a, f"{{{W_NS}}}t")
+                t_a.text = f"a. Annual Subscription charges from Second year onwards will be AED{ren_str} (plus VAT) per vehicle per year."
+
+                etree.SubElement(r_a, f"{{{W_NS}}}br")
+                etree.SubElement(r_a, f"{{{W_NS}}}br")
+
+                # Entry b
+                r_b = etree.SubElement(p, f"{{{W_NS}}}r")
+                rPr_b = etree.SubElement(r_b, f"{{{W_NS}}}rPr")
+                rf_b = etree.SubElement(rPr_b, f"{{{W_NS}}}rFonts")
+                rf_b.set(f"{{{W_NS}}}ascii", "Open Sans")
+                rf_b.set(f"{{{W_NS}}}hAnsi", "Open Sans")
+                rf_b.set(f"{{{W_NS}}}cs", "Open Sans")
+                etree.SubElement(rPr_b, f"{{{W_NS}}}sz").set(f"{{{W_NS}}}val", "24")
+                etree.SubElement(rPr_b, f"{{{W_NS}}}szCs").set(f"{{{W_NS}}}val", "24")
+                t_b = etree.SubElement(r_b, f"{{{W_NS}}}t")
+                t_b.text = f"b. {user_note}"
+            else:
+                if proposal.renewal.amount is not None:
+                    runs = p.xpath("./w:r", namespaces=NS)
+                    if len(runs) > 3:
+                        t_nodes = runs[3].xpath("./w:t", namespaces=NS)
+                        if t_nodes:
+                            ren_val_g = f"{proposal.renewal.amount:g}" if isinstance(proposal.renewal.amount, (int, float)) else str(proposal.renewal.amount)
+                            t_nodes[0].text = ren_val_g
 
     # 2. QUOTATION TABLE (Table 0)
     tables = root.xpath("//w:tbl", namespaces=NS)
@@ -357,35 +411,76 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
         tbl = tables[0]
         rows = tbl.xpath("./w:tr", namespaces=NS)
 
-        # Row 1: Hardware
-        if len(rows) > 1:
-            hw_row = rows[1]
-            _set_cell_text(hw_row, 2, f"{hw_qty:02d}")
-            _set_cell_text(hw_row, 3, format_money(hw_unit), clear_runs=[1])
-            _set_cell_text(hw_row, 4, format_money(hw_tot), clear_runs=[1])
+        has_hardware_item = any(item.product == "hardware" for item in proposal.items)
 
-        # Row 2: Subscription
-        if len(rows) > 2:
-            sub_row = rows[2]
-            _set_cell_text(sub_row, 2, f"{sub_qty:02d}")
-            _set_cell_text(sub_row, 3, format_money(sub_unit))
-            _set_cell_text(sub_row, 4, format_money(sub_tot))
+        if has_hardware_item:
+            if len(rows) > 1:
+                hw_row = rows[1]
+                _set_cell_text(hw_row, 2, f"{hw_qty:02d}")
+                _set_cell_text(hw_row, 3, format_money(hw_unit), clear_runs=[1])
+                tot_str = "0.00 / Free of cost" if (hardware and hardware.free_of_cost) else format_money(hw_tot)
+                _set_cell_text(hw_row, 4, tot_str, clear_runs=[1])
 
-            # Dynamically update the monthly subscription display inside description cell (column index 1)
-            tcs = sub_row.xpath("./w:tc", namespaces=NS)
-            if len(tcs) > 1:
-                monthly_str = format_monthly_subscription(sub_unit)
-                for t in tcs[1].xpath(".//w:t", namespaces=NS):
-                    if t.text and ("month" in t.text.lower() or "aed" in t.text.lower()):
-                        t.text = re.sub(
-                            r"\(AED\s*[\d\.,]*/month\s*×\s*12\s*months\)",
-                            f"(AED {monthly_str}/month × 12 months)",
-                            t.text,
-                            flags=re.I,
-                        )
+            if len(rows) > 2:
+                sub_row = rows[2]
+                _set_cell_text(sub_row, 2, f"{sub_qty:02d}")
+                _set_cell_text(sub_row, 3, format_money(sub_unit))
+                tot_str = "0.00 / Free of cost" if (subscription and subscription.free_of_cost) else format_money(sub_tot)
+                _set_cell_text(sub_row, 4, tot_str)
 
-        # Dynamic Row Insertion for Extra Items (Driver ID, Immobilizer, Dashcam, Discount, etc.)
-        extra_items = [item for item in proposal.items if item.product not in ("hardware", "subscription")]
+                tcs = sub_row.xpath("./w:tc", namespaces=NS)
+                if len(tcs) > 1:
+                    monthly_str = format_monthly_subscription(sub_unit)
+                    for t in tcs[1].xpath(".//w:t", namespaces=NS):
+                        if t.text and ("month" in t.text.lower() or "aed" in t.text.lower()):
+                            t.text = re.sub(
+                                r"\(AED\s*[\d\.,]*/month\s*×\s*12\s*months\)",
+                                f"(AED {monthly_str}/month × 12 months)",
+                                t.text,
+                                flags=re.I,
+                            )
+
+            extra_items = [item for item in proposal.items if item.product not in ("hardware", "subscription")]
+            start_sn = 3
+        else:
+            items_list = proposal.items
+            item0 = items_list[0] if len(items_list) > 0 else None
+            item1 = items_list[1] if len(items_list) > 1 else None
+
+            if len(rows) > 1 and item0:
+                hw_row = rows[1]
+                desc0 = item0.description or item0.product.replace("_", " ").title()
+                _set_cell_text(hw_row, 1, desc0, clear_all_extra=True)
+                _set_cell_text(hw_row, 2, f"{item0.quantity:02d}", clear_all_extra=True)
+                _set_cell_text(hw_row, 3, format_money(item0.unit_price), clear_all_extra=True)
+                tot0 = "0.00 / Free of cost" if item0.free_of_cost else format_money(line_total(item0))
+                _set_cell_text(hw_row, 4, tot0, clear_all_extra=True)
+
+            if len(rows) > 2 and item1:
+                sub_row = rows[2]
+                desc1 = item1.description or item1.product.replace("_", " ").title()
+                _set_cell_text(sub_row, 1, desc1, clear_all_extra=True)
+                _set_cell_text(sub_row, 2, f"{item1.quantity:02d}", clear_all_extra=True)
+                _set_cell_text(sub_row, 3, format_money(item1.unit_price), clear_all_extra=True)
+                tot1 = "0.00 / Free of cost" if item1.free_of_cost else format_money(line_total(item1))
+                _set_cell_text(sub_row, 4, tot1, clear_all_extra=True)
+
+                if item1.product == "subscription":
+                    monthly_str = format_monthly_subscription(item1.unit_price)
+                    tcs = sub_row.xpath("./w:tc", namespaces=NS)
+                    if len(tcs) > 1:
+                        for t in tcs[1].xpath(".//w:t", namespaces=NS):
+                            if t.text and ("month" in t.text.lower() or "aed" in t.text.lower()):
+                                t.text = re.sub(
+                                    r"\(AED\s*[\d\.,]*/month\s*×\s*12\s*months\)",
+                                    f"(AED {monthly_str}/month × 12 months)",
+                                    t.text,
+                                    flags=re.I,
+                                )
+
+            extra_items = items_list[2:] if len(items_list) > 2 else []
+            start_sn = 3
+
         if extra_items:
             for p_sp in root.xpath("//w:p", namespaces=NS):
                 t_val = "".join(p_sp.xpath(".//w:t/text()", namespaces=NS)).strip()
@@ -393,6 +488,7 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
                     t_val.startswith("Dear ")
                     or "We are pleased to submit" in t_val
                     or "Annual Subscription charges from Second year" in t_val
+                    or t_val.startswith("NOTE:")
                 ):
                     pPr = p_sp.xpath("./w:pPr", namespaces=NS)
                     if pPr:
@@ -406,10 +502,9 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
         if extra_items and len(rows) > 2:
             import copy
             insertion_point = rows[2]
-            for idx, item in enumerate(extra_items, start=3):
+            for idx, item in enumerate(extra_items, start=start_sn):
                 new_tr = copy.deepcopy(rows[1])
 
-                # Set row height to minimum / 540 dxa (matching subtotal/VAT rows) and ensure cantSplit
                 trPr = new_tr.xpath("./w:trPr", namespaces=NS)
                 if trPr:
                     for trh in trPr[0].xpath("./w:trHeight", namespaces=NS):
@@ -420,10 +515,8 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
                     if not trPr[0].xpath("./w:cantSplit", namespaces=NS):
                         etree.SubElement(trPr[0], f"{{{W_NS}}}cantSplit")
 
-                # SN column (col index 0)
                 _set_cell_text(new_tr, 0, f"{idx}", clear_all_extra=True)
 
-                # Description column (col index 1)
                 desc_text = item.description or item.product.replace("_", " ").title()
                 if item.product == "immobilizer":
                     desc_text = "Immobilizer"
@@ -435,15 +528,12 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
                     desc_text = f"{desc_text} ( Optional )"
 
                 _set_cell_text(new_tr, 1, desc_text, clear_all_extra=True)
-
-                # Quantity column (col index 2)
                 _set_cell_text(new_tr, 2, f"{item.quantity:02d}", clear_all_extra=True)
-
-                # Unit Cost column (col index 3)
                 _set_cell_text(new_tr, 3, format_money(item.unit_price), clear_all_extra=True)
 
-                # Line Total column (col index 4)
-                if item.optional:
+                if item.free_of_cost:
+                    tot_str = "0.00 / Free of cost"
+                elif item.optional:
                     tot_str = "Optional"
                 elif item.item_type == "discount":
                     tot_str = format_money(abs(line_total(item)))
@@ -451,14 +541,11 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
                     tot_str = format_money(line_total(item))
 
                 _set_cell_text(new_tr, 4, tot_str, clear_all_extra=True)
-
-                # Set dynamic product/service row background to solid white (#FFFFFF) ONLY
                 _set_dynamic_row_white_background(new_tr)
 
                 insertion_point.addnext(new_tr)
                 insertion_point = new_tr
 
-        # Refresh rows reference after dynamic row insertion
         rows = tbl.xpath("./w:tr", namespaces=NS)
 
         # Subtotal

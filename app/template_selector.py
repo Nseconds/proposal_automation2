@@ -16,7 +16,7 @@ def select_template(category: str, implementation_type: str) -> tuple[str, Path]
     # Alias mappings for template selection
     if category_n in {"lite", "locator lite"}:
         category_n = "lite"
-        if implementation_n in {"locator", "space", "purchased", "standard", "standard locator", ""}:
+        if implementation_n in {"locator", "space", "purchased", "standard", "standard locator", "locator - migration", "locator migration", "migration", ""}:
             implementation_n = "locator"
     elif category_n in {"lite rental", "locator lite rental"}:
         category_n = "lite rental"
