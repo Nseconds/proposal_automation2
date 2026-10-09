@@ -193,6 +193,21 @@ def _format_cover_customer_name(name: str) -> str:
     return f"{line1}\n{line2}"
 
 
+def _sync_to_label_paragraph(p, n_lines: int) -> None:
+    runs = p.xpath("./w:r", namespaces=NS)
+    if not runs:
+        return
+    r = runs[0]
+    for br in r.xpath("./w:br", namespaces=NS):
+        r.remove(br)
+    t_nodes = r.xpath("./w:t", namespaces=NS)
+    if t_nodes:
+        t_nodes[0].text = "To:"
+    if n_lines > 1:
+        for _ in range(n_lines - 1):
+            etree.SubElement(r, f"{{{W_NS}}}br")
+
+
 def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
     root = etree.fromstring(xml_bytes)
 
@@ -237,6 +252,30 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
 
     # 2. COVER PAGE DYNAMIC FIELDS (STRICTLY TARGETING COVER TEXTBOXES IN P1)
     p1 = root.xpath("//w:body/w:p[1]", namespaces=NS)[0]
+
+    # Adjust cover metadata text box position & top-anchoring
+    for ac in p1.xpath(".//mc:AlternateContent", namespaces=NS):
+        ac_text = "".join(ac.xpath(".//w:t/text()", namespaces=NS))
+        if any(k in ac_text for k in ["CARA_4763", "Reference No:", "25 September", "Ajmal Roshan", "CARA JEWELLERS"]):
+            for posV in ac.xpath(".//wp:positionV/wp:posOffset", namespaces=NS):
+                posV.text = "8839200"  # 696 pt in EMU
+            for bodyPr in ac.xpath(".//wps:bodyPr", namespaces=NS):
+                bodyPr.set("anchor", "t")
+                bodyPr.set("tIns", "0")
+                bodyPr.set("bIns", "0")
+
+            for g in ac.xpath(".//v:group", namespaces=NS):
+                style = g.get("style", "")
+                if "margin-top:" in style:
+                    g.set("style", re.sub(r"margin-top:[\d\.]+pt", "margin-top:696pt", style))
+            for r in ac.xpath(".//v:rect", namespaces=NS):
+                style = r.get("style", "")
+                if "v-text-anchor:bottom" in style:
+                    r.set("style", style.replace("v-text-anchor:bottom", "v-text-anchor:top"))
+
+    cust_text = _format_cover_customer_name(proposal.customer.name)
+    n_lines = len(cust_text.split("\n"))
+
     cover_ps = p1.xpath(".//w:p", namespaces=NS)
     for p in cover_ps:
         p_text = "".join(p.xpath(".//w:t/text()", namespaces=NS)).strip()
@@ -255,8 +294,11 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
 
         # Cover Customer Name (To:)
         elif "CARA JEWELLERS FZC" in p_text or "CARA JEWELLERS" in p_text:
-            cust_text = _format_cover_customer_name(proposal.customer.name)
             _set_paragraph_text(p, cust_text)
+
+        # Cover To: label
+        elif p_text == "To:":
+            _sync_to_label_paragraph(p, n_lines)
 
         # Cover Contact Name (Attn:)
         elif "Amrish" in p_text or "Mr. Amrish" in p_text:
@@ -377,7 +419,7 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
         if len(rows) > 4:
             _set_cell_text(rows[-1], 4, format_money(total), clear_all_extra=True)
 
-    # Paragraph 6: Renewal Note ("AED444.00")
+    # Paragraph 6: Renewal Note ("AED 444.00 (plus VAT)")
     p6_nodes = root.xpath("//w:body/w:p[6]", namespaces=NS)
     if p6_nodes:
         p6 = p6_nodes[0]
@@ -385,12 +427,17 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
         ren_val = format_money(renewal_amount)
         for r in runs6:
             for t in r.xpath("./w:t", namespaces=NS):
-                if t.text == "xx":
-                    t.text = str(ren_val)
+                if t.text and t.text.endswith("AED"):
+                    t.text = t.text + " "
+                    t.set(f"{{{W_NS}}}space", "preserve")
+                elif t.text == "xx":
+                    t.text = f"{ren_val}"
+                    t.set(f"{{{W_NS}}}space", "preserve")
                 elif t.text and t.text.startswith(".00"):
                     t.text = t.text[3:]
                     if not t.text.startswith(" "):
                         t.text = " " + t.text
+                    t.set(f"{{{W_NS}}}space", "preserve")
 
     return etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
 
