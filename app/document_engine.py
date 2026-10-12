@@ -8,6 +8,7 @@ from .templates.locator_lite import generate as generate_lite
 from .templates.locator_lite_rental import generate as generate_lite_rental
 from .templates.locator_pro import generate as generate_pro
 from .templates.locator_pro_rental import generate as generate_pro_rental
+from .templates.asateel import generate as generate_asateel
 from .config import GENERATED_DIR
 
 
@@ -34,6 +35,8 @@ def generate_document(proposal: ProposalData) -> Path:
         return generate_pro(proposal, template_path, output_path)
     elif template_key in {"LOCATOR Pro Rental", "pro_rental", "LOCATOR Pro - Rental"}:
         return generate_pro_rental(proposal, template_path, output_path)
+    elif template_key in {"ASATEEL", "asateel"}:
+        return generate_asateel(proposal, template_path, output_path)
 
     raise ValueError(f"Template adapter not implemented yet: {template_key}")
 

@@ -56,10 +56,39 @@ FIELD_ALIASES: dict[str, list[str]] = {
 }
 
 
+SEPARATORS_PATTERN = re.compile(r"[:=–—\-]")
+
+
 def _normalize_label(text: str) -> str:
-    cleaned = text.strip().strip("*").strip(":").strip()
+    cleaned = text.strip().strip("*").strip(":=-–—").strip()
     cleaned = re.sub(r"\s+", " ", cleaned).lower()
     return cleaned
+
+
+def _is_quotation_heading(line: str) -> bool:
+    cleaned = line.strip().strip("*").strip(":=-–—").strip().lower()
+    return cleaned in {"quotation", "job", "proposal"}
+
+
+def _find_field_split(line: str) -> tuple[str, str, str] | None:
+    """Find key-value split in line.
+
+    1. First checks if any supported separator (:, =, –, —, -) separates a recognized metadata label.
+    2. Falls back to standard colon (:) split if present for product lines or other entries.
+    """
+    for match in SEPARATORS_PATTERN.finditer(line):
+        sep_start = match.start()
+        sep_end = match.end()
+        candidate_left = line[:sep_start]
+        recognized = _is_recognized_label(candidate_left)
+        if recognized is not None:
+            return candidate_left, line[sep_end:], match.group(0)
+
+    if ":" in line:
+        left, right = line.split(":", 1)
+        return left, right, ":"
+
+    return None
 
 
 LABEL_TO_FIELD: dict[str, str] = {}
@@ -196,12 +225,13 @@ def _parse_price_lines(lines: Iterable[str], default_quantity: int) -> list[Quot
         if not line:
             continue
 
-        if ":" not in line:
+        split_res = _find_field_split(line)
+        if split_res is None:
             if not _find_number(line):
                 last_header = line.strip("*").strip()
             continue
 
-        left, right = line.split(":", 1)
+        left, right, _ = split_res
         name = _clean(left).strip("*")
         value_text = _clean(right)
         if not name or not value_text:
@@ -255,6 +285,7 @@ def _parse_raw_blocks(text: str) -> tuple[dict[str, str], list[str]]:
     """Parse raw quotation text into structured field blocks and price section lines.
 
     Handles multi-line values, continuation lines, and field boundaries cleanly.
+    Supports colon (:), hyphen (-), en-dash (–), em-dash (—), and equals (=) separators.
     """
     normalized_text = text.replace("\r\n", "\n").replace("\r", "\n")
     lines = [line.strip() for line in normalized_text.splitlines()]
@@ -269,8 +300,14 @@ def _parse_raw_blocks(text: str) -> tuple[dict[str, str], list[str]]:
         if not line:
             continue
 
-        if ":" in line:
-            left, right = line.split(":", 1)
+        if _is_quotation_heading(line):
+            current_field = None
+            in_price_section = False
+            continue
+
+        split_res = _find_field_split(line)
+        if split_res is not None:
+            left, right, _ = split_res
             recognized = _is_recognized_label(left)
 
             if recognized == "price":
@@ -294,7 +331,7 @@ def _parse_raw_blocks(text: str) -> tuple[dict[str, str], list[str]]:
                     field_blocks[recognized].append(right.strip())
                 continue
 
-        # Line does not contain a recognized label with colon
+        # Line does not contain a recognized label or split
         if in_price_section:
             price_lines.append(line)
         elif current_field is not None:
@@ -310,8 +347,9 @@ def _parse_raw_blocks(text: str) -> tuple[dict[str, str], list[str]]:
 
 def _validate_field_boundaries(customer_name: str, contact_name: str, sales_person: str) -> None:
     for label in ["region", "sales person", "contact name", "contact number", "contact email", "implementation type", "quantity", "renewal"]:
-        if f"{label}:" in customer_name.lower():
-            raise ValueError(f"Field boundary violation: customer_name contains '{label}:'")
+        for sep in [":", " -", " –", " —", " ="]:
+            if f"{label}{sep}" in customer_name.lower():
+                raise ValueError(f"Field boundary violation: customer_name contains '{label}{sep}'")
 
 
 def parse_quotation(text: str) -> ProposalData:
