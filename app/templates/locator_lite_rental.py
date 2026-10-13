@@ -195,6 +195,10 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
     print(f"DATE:             {repr(p_date)}")
     print("===============================================")
 
+    norm_customer_name = proposal.display_customer_name
+    norm_contact_name = proposal.display_contact_name
+    norm_sales_person = proposal.display_sales_person
+
     # 2. COVER PAGE DYNAMIC FIELDS (STRICTLY SCOPED TO COVER TEXTBOXES IN P1)
     p1 = root.xpath("//w:body/w:p[1]", namespaces=NS)[0]
     cover_ps = p1.xpath(".//w:p", namespaces=NS)
@@ -215,22 +219,22 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
 
         # Cover Customer Name (To:)
         elif "CARA JEWELLERS FZC" in p_text or "CARA JEWELLERS" in p_text:
-            _set_paragraph_text(p, proposal.customer.name)
+            _set_paragraph_text(p, norm_customer_name)
 
         # Cover Contact Name (Attn:)
         elif "Amrish" in p_text:
-            _set_paragraph_text(p, proposal.customer.contact_name)
+            _set_paragraph_text(p, norm_contact_name)
 
         # Cover Prepared by
         elif "Ajmal Roshan" in p_text or "Roshan" in p_text:
-            _set_paragraph_text(p, proposal.sales_person)
+            _set_paragraph_text(p, norm_sales_person)
 
     # 3. QUOTATION PAGE DYNAMIC FIELDS
     # Paragraph 4: Greeting ("Dear Mr. Amrish,")
     p4 = root.xpath("//w:body/w:p[4]", namespaces=NS)[0]
     for t in p4.xpath(".//w:t", namespaces=NS):
         if "Dear" in t.text:
-            t.text = f"Dear {proposal.customer.contact_name},"
+            t.text = f"Dear {norm_contact_name or proposal.customer.contact_name},"
 
     # Paragraph 5: Intro sentence ("We are pleased to submit... M/S CARA JEWELLERS FZC for 03 vehicles...")
     p5 = root.xpath("//w:body/w:p[5]", namespaces=NS)[0]

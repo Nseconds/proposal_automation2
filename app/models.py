@@ -29,12 +29,23 @@ class RenewalInfo(BaseModel):
         return super().__eq__(other)
 
 
+from .formatter import normalize_company_name, normalize_person_name
+
+
 class CustomerInfo(BaseModel):
     name: str = ""
     region: str = ""
     contact_name: str = ""
     contact_number: str = ""
     contact_email: str = ""
+
+    @property
+    def display_name(self) -> str:
+        return normalize_company_name(self.name)
+
+    @property
+    def display_contact_name(self) -> str:
+        return normalize_person_name(self.contact_name)
 
 
 class ProposalData(BaseModel):
@@ -75,12 +86,24 @@ class ProposalData(BaseModel):
         self.customer.name = value
 
     @property
+    def display_customer_name(self) -> str:
+        return self.customer.display_name
+
+    @property
     def contact_name(self) -> str:
         return self.customer.contact_name
 
     @contact_name.setter
     def contact_name(self, value: str) -> None:
         self.customer.contact_name = value
+
+    @property
+    def display_contact_name(self) -> str:
+        return self.customer.display_contact_name
+
+    @property
+    def display_sales_person(self) -> str:
+        return normalize_person_name(self.sales_person)
 
     @property
     def region(self) -> str:

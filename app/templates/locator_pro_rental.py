@@ -160,16 +160,6 @@ def update_all_reference_numbers(xml_bytes: bytes, reference_number: str) -> byt
     return etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
 
 
-def _format_attn_contact(contact_name: str) -> str:
-    if not contact_name:
-        return "Mr. Vishnu"
-    name_clean = contact_name.strip()
-    if name_clean.lower().startswith(("mr.", "mr ", "ms.", "ms ", "mrs.", "mrs ", "dr.", "dr ")):
-        parts = name_clean.split(" ", 1)
-        prefix = parts[0].title()
-        rest = parts[1].title() if len(parts) > 1 else ""
-        return f"{prefix} {rest}".strip()
-    return f"Mr. {name_clean.title()}"
 
 
 def _format_cover_customer_name(name: str) -> str:
@@ -236,12 +226,14 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
         now = date.today()
         p_date = f"{now.day} {now.strftime('%B')} {now.year}"
 
-    attn_name = _format_attn_contact(proposal.customer.contact_name)
+    norm_customer_name = proposal.display_customer_name
+    norm_contact_name = proposal.display_contact_name
+    norm_sales_person = proposal.display_sales_person
 
     print("===== LOCATOR PRO RENTAL: PROPOSAL DATA =====")
     print(f"REFERENCE_NUMBER: {repr(proposal.reference_no)}")
     print(f"CUSTOMER_NAME:    {repr(proposal.customer.name)}")
-    print(f"ATTN_NAME:        {repr(attn_name)}")
+    print(f"ATTN_NAME:        {repr(norm_contact_name)}")
     print(f"SALES_PERSON:     {repr(proposal.sales_person)}")
     print(f"DATE:             {repr(p_date)}")
     print(f"UNIT_COST:        {unit_cost:.2f}")
@@ -273,7 +265,7 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
                 if "v-text-anchor:bottom" in style:
                     r.set("style", style.replace("v-text-anchor:bottom", "v-text-anchor:top"))
 
-    cust_text = _format_cover_customer_name(proposal.customer.name)
+    cust_text = _format_cover_customer_name(norm_customer_name)
     n_lines = len(cust_text.split("\n"))
 
     cover_ps = p1.xpath(".//w:p", namespaces=NS)
@@ -302,11 +294,11 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
 
         # Cover Contact Name (Attn:)
         elif "Amrish" in p_text or "Mr. Amrish" in p_text:
-            _set_paragraph_text(p, attn_name)
+            _set_paragraph_text(p, norm_contact_name)
 
         # Cover Prepared by
         elif "Ajmal Roshan" in p_text or "Roshan" in p_text:
-            _set_paragraph_text(p, proposal.sales_person or "Umarmukthadh")
+            _set_paragraph_text(p, norm_sales_person or "Umarmukthadh")
 
     # 3. QUOTATION PAGE DYNAMIC FIELDS
     # Paragraph 4: Greeting ("Dear Mr. Vishnu,")
@@ -315,7 +307,7 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
         p4 = p4_nodes[0]
         for t in p4.xpath(".//w:t", namespaces=NS):
             if "Dear" in t.text:
-                t.text = f"Dear {attn_name},"
+                t.text = f"Dear {norm_contact_name or proposal.customer.contact_name or 'Sir/Madam'},"
 
     # Paragraph 5: Intro sentence ("We are pleased to submit... M/S PERFECT TECHNICAL WORKS AND LANDSCAPING for 22 vehicles...")
     p5_nodes = root.xpath("//w:body/w:p[5]", namespaces=NS)

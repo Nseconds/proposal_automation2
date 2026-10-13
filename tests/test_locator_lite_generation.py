@@ -147,7 +147,7 @@ Contact Name : venugopal
     full_text = info["raw_text"]
 
     assert "AL MARJAN ELECTRO MECHANICAL WORKS" in full_text
-    assert "Dear venugopal," in full_text
+    assert "Dear Venugopal," in full_text
     assert "M/S AL MARJAN ELECTRO MECHANICAL WORKS" in full_text
     assert "Umarmukthadh N" in full_text
 
@@ -222,7 +222,7 @@ Contact Name : {contact}
         
         # Verify single customer field integrity
         assert customer.replace(" ", "") in full_text.replace(" ", "")
-        assert contact in full_text
-        assert sales in full_text
+        assert (proposal.display_contact_name or contact) in full_text
+        assert (proposal.display_sales_person or sales) in full_text
 
 

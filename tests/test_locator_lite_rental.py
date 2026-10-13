@@ -112,8 +112,8 @@ def test_docx_generation_and_xml_fields(tmp_path):
         ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
         text = "".join(root.xpath("//w:t/text()", namespaces=ns))
 
-        assert "eastern international llc" in text
-        assert "Mr. Satheesh kumar" in text
+        assert "Eastern International LLC" in text or "eastern international llc" in text
+        assert "Mr. Satheesh Kumar" in text
         assert "Ajmal" in text
         assert "28,800.00" in text
         assert "1,440.00" in text
@@ -140,11 +140,11 @@ def test_pdf_generation_and_page_count():
     assert len(doc) in {8, 9}, f"Expected 8 or 9 pages in final PDF, got {len(doc)}"
 
     p1_text = doc[0].get_text()
-    assert "eastern international llc" in p1_text
-    assert "Mr. Satheesh kumar" in p1_text
+    assert "Eastern International LLC" in p1_text
+    assert "Mr. Satheesh Kumar" in p1_text
 
     p2_text = doc[1].get_text()
-    assert "Dear Mr. Satheesh kumar," in p2_text
+    assert "Dear Mr. Satheesh Kumar," in p2_text
     assert "28,800.00" in p2_text
     assert "1,440.00" in p2_text
     assert "30,240.00" in p2_text

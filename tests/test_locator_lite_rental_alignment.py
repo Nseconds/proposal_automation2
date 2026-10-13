@@ -106,8 +106,8 @@ def test_3_cover_fields_mapping():
         p1 = root.xpath("//w:body/w:p[1]", namespaces={"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"})[0]
         text = "".join(p1.xpath(".//text()"))
 
-        assert "eastern international llc" in text
-        assert "Mr. Satheesh kumar" in text
+        assert "Eastern International LLC" in text
+        assert "Mr. Satheesh Kumar" in text
         assert "Ajmal" in text
 
 
@@ -183,7 +183,7 @@ def test_long_customer_name_wrapping():
 
     assert "Eastern International" in p1_text
     assert "Services Group LLC" in p1_text
-    assert "Mr. Satheesh kumar" in p1_text
+    assert "Mr. Satheesh Kumar" in p1_text
     assert "Ajmal" in p1_text
 
     doc.close()
@@ -238,8 +238,8 @@ def test_cover_all_five_fields_populated():
 
     assert proposal.reference_no in p1_text, "Reference No must be visible on Page 1"
     assert "3 October 2026" in p1_text, "Date must be visible on Page 1 (Date field non-empty)"
-    assert proposal.customer.name in p1_text, "Customer Name (To) must be visible on Page 1"
-    assert proposal.customer.contact_name in p1_text, "Contact Name (Attn) must be visible on Page 1"
+    assert (proposal.display_customer_name or proposal.customer.name) in p1_text, "Customer Name (To) must be visible on Page 1"
+    assert (proposal.display_contact_name or proposal.customer.contact_name) in p1_text, "Contact Name (Attn) must be visible on Page 1"
     assert proposal.sales_person in p1_text, "Prepared By must be visible on Page 1"
 
     doc.close()

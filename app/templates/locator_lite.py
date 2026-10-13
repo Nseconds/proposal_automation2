@@ -7,7 +7,7 @@ import zipfile
 from lxml import etree
 
 from ..calculator import calculate, line_total
-from ..formatter import format_money, format_monthly_subscription
+from ..formatter import format_money, format_monthly_subscription, normalize_person_name, normalize_company_name
 from ..models import ProposalData
 from ..section_isolation import enforce_section_isolation
 
@@ -189,14 +189,6 @@ def _set_paragraph_text(p, text: str) -> None:
             t.text = ""
 
 
-def _format_attn_contact(contact_name: str) -> str:
-    if not contact_name:
-        return ""
-    c_str = contact_name.strip()
-    if re.match(r"^(Mr|Ms|Mrs|Dr|Eng|Prof)\b", c_str, re.I):
-        return c_str
-    return f"Ms.{c_str}"
-
 
 def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
 
@@ -274,6 +266,10 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
             if ext.get("cy") in ["6332", "6336"]:
                 ext.set("cy", "9500")
 
+    norm_customer_name = proposal.display_customer_name
+    norm_contact_name = proposal.display_contact_name
+    norm_sales_person = proposal.display_sales_person
+
     xml_to_text = ""
     xml_attn_text = ""
     xml_prepared_text = ""
@@ -285,7 +281,7 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
     for p in all_ps:
         text = "".join(p.xpath(".//w:t/text()", namespaces=NS)).strip()
         if text == "CARA JEWELLERS FZC":
-            n_lines = _format_customer_name_paragraph(p, proposal.customer_name)
+            n_lines = _format_customer_name_paragraph(p, norm_customer_name)
             xml_to_text = "".join(p.xpath(".//w:t/text()", namespaces=NS)).strip()
 
     # Second pass: update remaining paragraphs
@@ -309,17 +305,17 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
 
         # COVER: Contact Name (Choice P#049 & Fallback P#066)
         elif text.startswith("Mr. Amrish"):
-            _set_paragraph_text(p, _format_attn_contact(proposal.contact_name))
+            _set_paragraph_text(p, norm_contact_name)
             xml_attn_text = "".join(p.xpath(".//w:t/text()", namespaces=NS)).strip()
 
         # COVER: Prepared By (Choice P#050 & Fallback P#067)
         elif text == "Ajmal Roshan" and p_idx in (50, 67):
-            _set_paragraph_text(p, proposal.sales_person)
+            _set_paragraph_text(p, norm_sales_person)
             xml_prepared_text = "".join(p.xpath(".//w:t/text()", namespaces=NS)).strip()
 
         # PAGE 2: Greeting (P#087)
         elif text.startswith("Dear Mr. Amrish,") or (text.startswith("Dear ") and text.endswith(",")):
-            set_run_text(p, 0, f"Dear {proposal.customer.contact_name},")
+            set_run_text(p, 0, f"Dear {norm_contact_name or proposal.customer.contact_name},")
 
         # PAGE 2: Intro (P#088)
         elif "We are pleased to submit our best quotation" in text:
@@ -777,9 +773,9 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
     print(f"PREPARED_BY = {repr(xml_prepared_text)}")
     print("====================================")
 
-    assert xml_to_text.replace(" ", "") == proposal.customer_name.replace(" ", ""), f"XML TO mismatch: got {repr(xml_to_text)}, expected {repr(proposal.customer_name)}"
-    assert xml_attn_text == _format_attn_contact(proposal.contact_name), f"XML ATTN mismatch: got {repr(xml_attn_text)}, expected {repr(_format_attn_contact(proposal.contact_name))}"
-    assert xml_prepared_text == proposal.sales_person, f"XML PREPARED_BY mismatch: got {repr(xml_prepared_text)}, expected {repr(proposal.sales_person)}"
+    assert xml_to_text.replace(" ", "") == norm_customer_name.replace(" ", ""), f"XML TO mismatch: got {repr(xml_to_text)}, expected {repr(norm_customer_name)}"
+    assert xml_attn_text == norm_contact_name, f"XML ATTN mismatch: got {repr(xml_attn_text)}, expected {repr(norm_contact_name)}"
+    assert xml_prepared_text == norm_sales_person, f"XML PREPARED_BY mismatch: got {repr(xml_prepared_text)}, expected {repr(norm_sales_person)}"
 
     return etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
 

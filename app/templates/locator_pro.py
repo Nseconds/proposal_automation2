@@ -183,6 +183,10 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
     print(f"DATE:             {repr(p_date)}")
     print("=====================================================")
 
+    norm_customer_name = proposal.display_customer_name
+    norm_contact_name = proposal.display_contact_name
+    norm_sales_person = proposal.display_sales_person
+
     # Adjust DrawingML bodyPr insets and vertical anchoring to prevent vertical clipping
     for b in root.xpath('//*[local-name()="bodyPr"]'):
         b.set("tIns", "0")
@@ -197,7 +201,7 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
     for p in all_ps:
         text = "".join(p.xpath(".//w:t/text()", namespaces=NS)).strip()
         if text == "LOGIVERSE":
-            n_lines = _format_customer_name_paragraph(p, proposal.customer.name)
+            n_lines = _format_customer_name_paragraph(p, norm_customer_name)
 
     # Second pass: update cover metadata fields
     for p in all_ps:
@@ -231,7 +235,7 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
             if runs:
                 t0 = runs[0].xpath("./w:t", namespaces=NS)
                 if t0:
-                    t0[0].text = proposal.customer.contact_name or proposal.customer.name
+                    t0[0].text = norm_contact_name or norm_customer_name
                 for r_extra in runs[1:]:
                     for t_extra in r_extra.xpath("./w:t", namespaces=NS):
                         t_extra.text = ""
@@ -243,7 +247,7 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
         p_text = "".join(p.xpath(".//text()")).strip()
         if p_text.startswith("Dear ") and "Aman" in p_text:
             runs = p.xpath("./w:r", namespaces=NS)
-            salutation = f"Dear {proposal.customer.contact_name or proposal.customer.name},"
+            salutation = f"Dear {norm_contact_name or norm_customer_name},"
             if runs:
                 t_nodes = runs[0].xpath("./w:t", namespaces=NS)
                 if t_nodes:

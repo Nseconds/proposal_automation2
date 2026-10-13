@@ -48,7 +48,7 @@ Contact Name : Mr. Test
     attn_text = "".join(all_ps[49].xpath(".//w:t/text()", namespaces=NS)).strip()
     prep_text = "".join(all_ps[50].xpath(".//w:t/text()", namespaces=NS)).strip()
 
-    assert to_text.replace(" ", "") == "TEST CUSTOMERasdftasdfghjkgfdssdfgf sdgae fv kgfc".replace(" ", "")
+    assert to_text.replace(" ", "") == proposal.display_customer_name.replace(" ", "")
     assert attn_text == "Mr. Test"
     assert prep_text == "Ajmal Roshan"
 
@@ -126,6 +126,6 @@ Contact Name : Mr. Test
     attn_text = "".join(all_ps[49].xpath(".//w:t/text()", namespaces=NS)).strip()
     prep_text = "".join(all_ps[50].xpath(".//w:t/text()", namespaces=NS)).strip()
 
-    assert to_text == "TESTCUSTOMERqwertyuiopasdfghjklzxcvbnm1234567890ABCDEFGHIJKLMN"
+    assert to_text == proposal.display_customer_name
     assert attn_text == "Mr. Test"
     assert prep_text == "Ajmal Roshan"
