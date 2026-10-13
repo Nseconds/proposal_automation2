@@ -33,6 +33,10 @@ def select_template(category: str, implementation_type: str) -> tuple[str, Path]
     elif category_n in {"pro ( rental )", "pro rental", "locator pro rental", "locator pro ( rental )"}:
         category_n = "pro"
         implementation_n = "rental"
+    elif category_n in {"asateel"}:
+        category_n = "asateel"
+        if implementation_n in {"asateel", "locator", "space", "purchased", "standard", "standard locator", ""}:
+            implementation_n = "asateel"
 
     supported = {
         ("lite", "locator"): "LOCATOR Lite",

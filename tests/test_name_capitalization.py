@@ -184,9 +184,8 @@ def test_all_five_templates_name_capitalization_lowercase_inputs(category, impl_
     # Attn: normalized contact name
     assert "Ajmal Roshan" in all_text
 
-    # Prepared by (where applicable: Lite, Lite Rental, Pro Rental, Asateel)
-    if expected_template != "LOCATOR Pro":
-        assert "Sergey Savarotzko" in all_text
+    # Prepared by: normalized sales person across all 5 templates
+    assert "Sergey Savarotzko" in all_text
 
 
 @pytest.mark.parametrize("category,impl_type,expected_template", [
@@ -217,8 +216,8 @@ def test_all_five_templates_acronyms_and_legal_suffixes(category, impl_type, exp
     # Title preserved and capitalized
     assert "Mr. Test" in all_text
 
-    if expected_template != "LOCATOR Pro":
-        assert "Umarmukthadh N" in all_text
+    # Prepared by: normalized sales person across all 5 templates
+    assert "Umarmukthadh N" in all_text
 
 
 @pytest.mark.parametrize("category,impl_type,expected_template", [

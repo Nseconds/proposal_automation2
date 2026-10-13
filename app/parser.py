@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import date, datetime
 import re
 from pathlib import Path
 from typing import Iterable
@@ -10,49 +11,75 @@ from .reference_number import make_reference_number
 
 
 FIELD_ALIASES: dict[str, list[str]] = {
-    "category": ["category", "cat", "*category*", "Category", "CATEGORY"],
+    "category": [
+        "category", "cat", "*category*", "Category", "CATEGORY",
+        "catagory", "categoty", "cartegory", "categories",
+    ],
     "customer_name": [
         "client name", "client", "customer name", "customer", "company name", "company",
-        "Client Name", "Client name", "Customer Name", "Customer name"
+        "Client Name", "Client name", "Customer Name", "Customer name",
+        "clinet name", "clinet", "custmer name", "custmer", "compnay name",
     ],
-    "region": ["region", "city", "location", "emirate", "Region"],
+    "region": [
+        "region", "city", "location", "emirate", "Region", "regin", "reigon",
+    ],
     "sales_person": [
         "sales person", "salesperson", "sales rep", "sales representative", "sales executive",
-        "Sales Person", "Sales person", "Salesperson"
+        "Sales Person", "Sales person", "Salesperson",
+        "sales preson", "sales persion", "sales persn", "salesman",
     ],
-    "lead_source": ["lead source", "source", "Lead Source", "Source"],
+    "lead_source": [
+        "lead source", "source", "Lead Source", "Source",
+        "lead resourse", "lead sourc", "lead-source", "leads source", "lead socurce",
+    ],
     "implementation_type": [
         "implementation type", "implemantation type", "implementation", "implemantation",
-        "impl type", "type", "Implementation Type", "Implemantation Type", "Implementation"
+        "impl type", "type", "Implementation Type", "Implemantation Type", "Implementation",
+        "implimentation type", "implimantation type", "implimentation",
+        "implemetation type", "implemetation",
     ],
     "quantity": [
         "quantity", "qty", "no of vehicles", "number of vehicles", "vehicles",
-        "Quantity", "Qty", "QTY"
+        "Quantity", "Qty", "QTY", "quntity", "quantitiy", "quatity",
     ],
     "hardware_price": [
-        "hw", "hardware", "hardware price", "Hw", "HW", "Hardware", "Hardware price"
+        "hw", "hardware", "hardware price", "Hw", "HW", "Hardware", "Hardware price",
+        "h/w", "hw price", "hardware cost",
     ],
     "subscription_price": [
         "subs", "sw", "subscription", "subscription price", "annual subscription",
-        "Subs", "SUBS", "Subs:", "Sw", "SW", "Subscription", "Subscription price"
+        "Subs", "SUBS", "Subs:", "Sw", "SW", "Subscription", "Subscription price",
+        "s/w", "sw price", "sub price",
     ],
     "renewal": [
         "renewal", "renewal fee", "renewal cost", "renewal price", "renewal pricing",
-        "Renewal", "Renewal pricing", "Renewal Pricing"
+        "Renewal", "Renewal pricing", "Renewal Pricing", "renewel", "renewel pricing",
     ],
     "contact_name": [
         "contact name", "contact person", "attn", "attention",
-        "Contact Name", "Contact name"
+        "Contact Name", "Contact name", "contact preson", "contct name",
+    ],
+    "name": [
+        "name", "Name",
     ],
     "contact_number": [
         "contact number", "contact phone", "contact mobile", "phone", "mobile", "number",
-        "Contact Number", "Contact number"
+        "Contact Number", "Contact number",
+        "number:mobile", "number mobile", "mobile number", "phone number", "phone:mobile",
+        "mobile:number", "contact no", "contact mob", "mob", "tel", "telephone",
     ],
     "contact_email": [
-        "contact email", "email", "e-mail", "Contact Email", "Contact email"
+        "contact email", "email", "e-mail", "Contact Email", "Contact email", "mail", "contact e-mail",
     ],
-    "note": ["note", "notes", "remarks", "Note"],
-    "price": ["price", "prices", "Price", "PRICES"],
+    "note": [
+        "note", "notes", "remarks", "Note", "remark", "comment", "comments",
+    ],
+    "price": [
+        "price", "prices", "Price", "PRICES",
+    ],
+    "proposal_date": [
+        "date", "proposal date", "quotation date", "quote date", "Date", "Proposal Date", "Quotation Date", "dated",
+    ],
 }
 
 
@@ -61,34 +88,9 @@ SEPARATORS_PATTERN = re.compile(r"[:=–—\-]")
 
 def _normalize_label(text: str) -> str:
     cleaned = text.strip().strip("*").strip(":=-–—").strip()
-    cleaned = re.sub(r"\s+", " ", cleaned).lower()
+    cleaned = re.sub(r"[:=–—\-]+", " ", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).lower().strip()
     return cleaned
-
-
-def _is_quotation_heading(line: str) -> bool:
-    cleaned = line.strip().strip("*").strip(":=-–—").strip().lower()
-    return cleaned in {"quotation", "job", "proposal"}
-
-
-def _find_field_split(line: str) -> tuple[str, str, str] | None:
-    """Find key-value split in line.
-
-    1. First checks if any supported separator (:, =, –, —, -) separates a recognized metadata label.
-    2. Falls back to standard colon (:) split if present for product lines or other entries.
-    """
-    for match in SEPARATORS_PATTERN.finditer(line):
-        sep_start = match.start()
-        sep_end = match.end()
-        candidate_left = line[:sep_start]
-        recognized = _is_recognized_label(candidate_left)
-        if recognized is not None:
-            return candidate_left, line[sep_end:], match.group(0)
-
-    if ":" in line:
-        left, right = line.split(":", 1)
-        return left, right, ":"
-
-    return None
 
 
 LABEL_TO_FIELD: dict[str, str] = {}
@@ -104,6 +106,8 @@ for prod_id, info in PRODUCTS.items():
         ALL_PRODUCT_ALIASES.add(_normalize_label(alias))
 for alias in FIELD_ALIASES.get("hardware_price", []) + FIELD_ALIASES.get("subscription_price", []):
     ALL_PRODUCT_ALIASES.add(_normalize_label(alias))
+for asateel_alias in ["asateel", "asateel hardware", "asateel hardware price", "asateel fee", "asateel pricing", "asateel price"]:
+    ALL_PRODUCT_ALIASES.add(_normalize_label(asateel_alias))
 
 
 def _clean(value: str) -> str:
@@ -112,6 +116,100 @@ def _clean(value: str) -> str:
 
 def _is_recognized_label(left_text: str) -> str | None:
     return LABEL_TO_FIELD.get(_normalize_label(left_text))
+
+
+def _is_quotation_heading(line: str) -> bool:
+    cleaned = line.strip().strip("*").strip(":=-–—").strip().lower()
+    return cleaned in {"quotation", "job", "proposal"}
+
+
+def _find_field_split(line: str) -> tuple[str, str, str] | None:
+    """Find key-value split in line.
+
+    1. Checks if any supported separator (:, =, –, —, -) separates a recognized metadata label.
+       Prefers longest recognized label match (e.g. 'Number:Mobile' over 'Number').
+    2. Checks for whitespace separation (2+ spaces or tab after recognized label, or multi-word label).
+    3. Falls back to standard colon (:) split if present for product lines or other entries.
+    """
+    clean_line = line.strip()
+    if not clean_line:
+        return None
+
+    # 1. Punctuation separators
+    best_candidate: tuple[str, str, str] | None = None
+    for match in SEPARATORS_PATTERN.finditer(line):
+        candidate_left = line[:match.start()]
+        recognized = _is_recognized_label(candidate_left)
+        if recognized is not None:
+            if best_candidate is None or len(candidate_left.strip()) > len(best_candidate[0].strip()):
+                best_candidate = (candidate_left, line[match.end():], match.group(0))
+
+    if best_candidate is not None:
+        return best_candidate
+
+    # 2. Whitespace separation (no punctuation separator)
+    # Check 2+ spaces or tab after any recognized label
+    ws_match = re.match(r"^([A-Za-z0-9_*][A-Za-z0-9_*\s]{1,35}?)(?:\t|\s{2,})(\S.*)$", line)
+    if ws_match:
+        cand_left = ws_match.group(1)
+        if _is_recognized_label(cand_left) is not None:
+            return cand_left, ws_match.group(2), "  "
+
+    # Multi-word recognized label followed by 1+ space
+    for alias_norm in sorted(LABEL_TO_FIELD.keys(), key=len, reverse=True):
+        if " " in alias_norm:
+            pattern = rf"^({re.escape(alias_norm)})\s+(\S.*)$"
+            m = re.match(pattern, line.strip(), re.I)
+            if m:
+                cand_len = len(m.group(1))
+                return line[:cand_len], line[cand_len:].strip(), " "
+
+    # 3. Fallback to standard colon split for product lines or unspecified keys
+    if ":" in line:
+        left, right = line.split(":", 1)
+        return left, right, ":"
+
+    return None
+
+
+def _is_standalone_price_line(line: str) -> bool:
+    cleaned = line.strip()
+    if not cleaned:
+        return False
+    # Strip optional trailing /- or /= (common UAE quotation notation like "460/-")
+    cleaned_num = re.sub(r"/\s*[-=]\s*$", "", cleaned).strip()
+    # Matches expressions like "460+vat", "460 + vat", "460 + 5% vat", "460+VAT"
+    if re.search(r"\b\d+(?:\.\d+)?\s*(?:\+|plus)?\s*(?:vat|5%)\b", cleaned_num, re.I):
+        return True
+    # Matches multiplication pricing like "37 x 12", "37 * 12"
+    if re.search(r"^\d+(?:\.\d+)?\s*[x×*]\s*\d+(?:\.\d+)?(?:\s*(?:aed|dhs|dhms|per\s+month|per\s+year))?$", cleaned_num, re.I):
+        return True
+    # Matches currency expressions like "460 AED", "AED 460", "460 Dhs", "460 / month"
+    if re.search(r"^(?:aed|dhs|dhms)\s*\d+(?:\.\d+)?", cleaned_num, re.I) or re.search(r"\d+(?:\.\d+)?\s*(?:aed|dhs|dhms|per\s+month|per\s+year)\b", cleaned_num, re.I):
+        return True
+    # Matches pure numbers like "460"
+    if re.match(r"^[-+]?\d+(?:\.\d+)?$", cleaned_num):
+        return True
+    return False
+
+
+
+def _parse_date_value(date_str: str) -> date | None:
+    if not date_str:
+        return None
+    cleaned = date_str.strip()
+    m = re.match(r"^(\d{1,2})[/\-\.](\d{1,2})[/\-\.](\d{4})$", cleaned)
+    if m:
+        try:
+            return date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+        except ValueError:
+            pass
+    for fmt in ("%d %B %Y", "%d %b %Y", "%B %d, %Y", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(cleaned, fmt).date()
+        except ValueError:
+            pass
+    return None
 
 
 def _is_product_line(left: str, right: str) -> bool:
@@ -154,6 +252,8 @@ def _normalize_product(raw_name: str) -> tuple[str, str, str]:
         for alias in aliases:
             if cleaned == _normalize_label(alias):
                 return product_id, info.get("description", raw_name), info.get("item_type", "product")
+    if cleaned in {"asateel", "asateel hardware", "asateel hardware price", "asateel fee", "asateel pricing", "asateel price"}:
+        return "asateel", "ASATEEL", "product"
     return cleaned.replace(" ", "_"), raw_name.strip(), "product"
 
 
@@ -167,21 +267,26 @@ def _clean_user_note(raw_note: str) -> str:
 
 
 def _extract_price_and_quantity(value_text: str, default_qty: int) -> tuple[float | None, int]:
+    # Strip VAT indicator from text before parsing numeric price so VAT is never double-added
+    cleaned_text = re.sub(r"\+?\s*(?:plus\s+)?(?:5%?\s*)?vat\b", "", value_text, flags=re.I).strip()
+    if not cleaned_text:
+        cleaned_text = value_text
+
     # Check for annual rental expression like "( 37 x 12 = 444 AED per year)" or "37 x 12 = 444"
-    rental_annual_match = re.search(r"=\s*(\d+(?:\.\d+)?)\s*(?:aed|dhs|per\s+year)?", value_text, re.I)
-    if rental_annual_match and ("month" in value_text.lower() or "per year" in value_text.lower()):
+    rental_annual_match = re.search(r"=\s*(\d+(?:\.\d+)?)\s*(?:aed|dhs|per\s+year)?", cleaned_text, re.I)
+    if rental_annual_match and ("month" in cleaned_text.lower() or "per year" in cleaned_text.lower()):
         annual_price = float(rental_annual_match.group(1))
-        qty = _find_quantity(value_text, default_qty)
+        qty = _find_quantity(cleaned_text, default_qty)
         return annual_price, qty
 
     # Check for "37 x 12" or "37 * 12" without nos/qty units
-    mult_12_match = re.search(r"(\d+(?:\.\d+)?)\s*[x×*]\s*12\b", value_text, re.I)
-    if mult_12_match and not re.search(r"\b(?:nos?|qty|vehicles?|units?)\b", value_text, re.I):
+    mult_12_match = re.search(r"(\d+(?:\.\d+)?)\s*[x×*]\s*12\b", cleaned_text, re.I)
+    if mult_12_match and not re.search(r"\b(?:nos?|qty|vehicles?|units?)\b", cleaned_text, re.I):
         annual_price = float(mult_12_match.group(1)) * 12.0
         qty = default_qty
         return annual_price, qty
 
-    parts = re.split(r"\s*[x×*]\s*", value_text, maxsplit=1)
+    parts = re.split(r"\s*[x×*]\s*", cleaned_text, maxsplit=1)
     if len(parts) == 2:
         left, right = parts[0], parts[1]
         num_left = re.search(r"[-+]?\d+(?:\.\d+)?", left.replace(",", ""))
@@ -211,8 +316,8 @@ def _extract_price_and_quantity(value_text: str, default_qty: int) -> tuple[floa
                 else:
                     return val_right, int(val_left)
 
-    num = _find_number(value_text)
-    qty = _find_quantity(value_text, default_qty)
+    num = _find_number(cleaned_text)
+    qty = _find_quantity(cleaned_text, default_qty)
     return num, qty
 
 
@@ -227,14 +332,31 @@ def _parse_price_lines(lines: Iterable[str], default_quantity: int) -> list[Quot
 
         split_res = _find_field_split(line)
         if split_res is None:
-            if not _find_number(line):
+            # Check if this line is an ambiguous price item without a product label
+            if _find_number(line) is not None:
+                if "renewal" not in line.lower():
+                    raise ValueError(
+                        f"Ambiguous pricing item: '{line}'. Please identify the charge type "
+                        f"(e.g. 'ASATEEL : {line}' or 'Hardware : {line}')."
+                    )
+            else:
                 last_header = line.strip("*").strip()
             continue
 
         left, right, _ = split_res
         name = _clean(left).strip("*")
         value_text = _clean(right)
-        if not name or not value_text:
+
+        # If left side is empty or just generic "price", it's an ambiguous pricing item
+        if not name or _normalize_label(name) in {"price", "prices"}:
+            if _find_number(value_text) is not None:
+                raise ValueError(
+                    f"Ambiguous pricing item: '{line}'. Please identify the charge type "
+                    f"(e.g. 'ASATEEL : {value_text}' or 'Hardware : {value_text}')."
+                )
+            continue
+
+        if not value_text:
             continue
 
         # Skip metadata header lines that are not pricing items
@@ -332,6 +454,22 @@ def _parse_raw_blocks(text: str) -> tuple[dict[str, str], list[str]]:
                 continue
 
         # Line does not contain a recognized label or split
+        if current_field == "renewal" and (not field_blocks.get("renewal") or not "".join(field_blocks["renewal"]).strip()):
+            field_blocks["renewal"].append(line)
+            current_field = None
+            continue
+
+        if _is_standalone_price_line(line):
+            impl_val = " ".join(field_blocks.get("implementation_type", [])).lower().strip()
+            cat_val = " ".join(field_blocks.get("category", [])).lower().strip()
+            is_asateel = (cat_val == "asateel") or (not cat_val and impl_val == "asateel")
+            if current_field == "implementation_type" and is_asateel:
+                price_lines.append(f"ASATEEL : {line}")
+            else:
+                price_lines.append(line)
+            current_field = None
+            continue
+
         if in_price_section:
             price_lines.append(line)
         elif current_field is not None:
@@ -377,9 +515,28 @@ def parse_quotation(text: str) -> ProposalData:
     else:
         implementation_type = ""
 
+    # Category Detection & Inference:
+    # If explicit category is absent, check if implementation type is an unambiguous category indicator.
+    # Implementation type "asateel" uniquely and unambiguously maps to category "asateel".
+    # Other implementation types (like "locator") are shared across categories and cannot infer category.
+    if not category:
+        if implementation_type.lower() == "asateel" or raw_impl.lower().strip() == "asateel":
+            category = "asateel"
+
     quantity_text = fields.get("quantity", "")
     contact_name = fields.get("contact_name", "")
-    contact_number = fields.get("contact_number", "")
+    raw_name = fields.get("name", "")
+
+    # Map "Name" to contact_name only when unambiguous:
+    # If customer_name is present and contact_name is not yet set, "Name" maps to contact_name.
+    # If customer_name is missing, do NOT mistake "Name" for customer_name.
+    if not contact_name and raw_name:
+        contact_name = raw_name
+
+    raw_contact_number = fields.get("contact_number", "")
+    # Clean redundant mobile/phone label prefixes from phone numbers (e.g. "Mobile: 971 52...")
+    contact_number = re.sub(r"^(?:mobile|phone|number|tel|cell)\s*[:=-]?\s*", "", raw_contact_number, flags=re.I).strip()
+
     raw_contact_email = fields.get("contact_email", "")
     note = _clean_user_note(fields.get("note", ""))
 
@@ -392,7 +549,6 @@ def parse_quotation(text: str) -> ProposalData:
                 note = f"{note} {raw_contact_email}".strip()
             else:
                 note = raw_contact_email.strip()
-
 
     if not category:
         raise ValueError("Missing category (e.g. Category: Lite).")
@@ -429,7 +585,15 @@ def parse_quotation(text: str) -> ProposalData:
                     renewal_optional = _is_optional(line)
                     break
 
-    # Debug logging for field isolation verification (Section 22)
+    # Date handling
+    proposal_date = fields.get("proposal_date", "")
+    parsed_date = _parse_date_value(proposal_date)
+    if parsed_date is not None:
+        display_date = f"{parsed_date.day} {parsed_date.strftime('%B')} {parsed_date.year}"
+    else:
+        display_date = proposal_date.strip()
+
+    # Debug logging for field isolation verification
     print(f"[PARSER DEBUG] CUSTOMER_NAME: {repr(customer_name)}")
     print(f"[PARSER DEBUG] CONTACT_NAME:  {repr(contact_name)}")
     print(f"[PARSER DEBUG] PREPARED_BY:   {repr(sales_person)}")
@@ -452,7 +616,8 @@ def parse_quotation(text: str) -> ProposalData:
         items=items,
         renewal=RenewalInfo(amount=renewal_amount, optional=renewal_optional),
         note=note,
-        reference_no=make_reference_number(customer_name),
+        reference_no=make_reference_number(customer_name, when=parsed_date),
+        proposal_date=display_date,
     )
 
     _enrich_subscription_description(proposal)

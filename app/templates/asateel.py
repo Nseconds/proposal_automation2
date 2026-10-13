@@ -243,6 +243,53 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
     n_lines = len(cust_text.split("\n"))
 
     p1 = root.xpath("//w:body/w:p[1]", namespaces=NS)[0]
+
+    # Adjust DrawingML bodyPr insets, vertical anchoring, and height capacity in cover textboxes to prevent vertical clipping
+    for wsp in p1.xpath(".//wps:wsp", namespaces=NS):
+        text = " ".join(wsp.xpath(".//w:t/text()", namespaces=NS))
+        if any(k in text for k in ["Prepared by", "Roshan", "Ajmal Roshan", "STL_4941", "LOGIVERSE"]):
+            for b in wsp.xpath(".//wps:bodyPr", namespaces=NS):
+                b.set("tIns", "0")
+                b.set("bIns", "0")
+                b.set("anchor", "t")
+            for ext in wsp.xpath(".//*[@cy]"):
+                cy_val = ext.get("cy")
+                if cy_val in ["6332", "6336"]:
+                    ext.set("cy", "9500")
+                elif cy_val in ["1183526", "1271270"]:
+                    ext.set("cy", "1450000")
+
+    for a in p1.xpath(".//wp:anchor", namespaces=NS):
+        text = " ".join("".join(a.xpath(".//w:t/text()", namespaces=NS)).split())
+        if any(k in text for k in ["Prepared by", "Roshan", "Ajmal Roshan", "STL_4941", "LOGIVERSE"]):
+            for ext in a.xpath("./wp:extent", namespaces=NS):
+                if ext.get("cy") in ["1183526", "1271270"]:
+                    ext.set("cy", "1450000")
+            for ext in a.xpath(".//a:xfrm/a:ext", namespaces=NS):
+                if ext.get("cy") in ["1183526", "1271270"]:
+                    ext.set("cy", "1450000")
+            for chExt in a.xpath(".//a:xfrm/a:chExt", namespaces=NS):
+                if chExt.get("cy") == "6373":
+                    chExt.set("cy", "9500")
+
+    # Adjust VML fallback shapes and groups in p1
+    for r in p1.xpath(".//v:rect", namespaces=NS):
+        style = r.get("style", "")
+        if "v-text-anchor:bottom" in style:
+            r.set("style", style.replace("v-text-anchor:bottom", "v-text-anchor:top"))
+        if "height:6336" in style:
+            r.set("style", style.replace("height:6336", "height:9500"))
+        elif "height:100.1pt" in style:
+            r.set("style", style.replace("height:100.1pt", "height:120pt"))
+
+    for g in p1.xpath(".//v:group", namespaces=NS):
+        style = g.get("style", "")
+        if "height:93.2pt" in style:
+            g.set("style", style.replace("height:93.2pt", "height:120pt"))
+        csize = g.get("coordsize", "")
+        if "6373" in csize:
+            g.set("coordsize", csize.replace("6373", "9500"))
+
     cover_ps = p1.xpath(".//w:p", namespaces=NS)
     for p in cover_ps:
         p_text = "".join(p.xpath(".//w:t/text()", namespaces=NS)).strip()

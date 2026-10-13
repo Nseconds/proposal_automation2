@@ -95,6 +95,8 @@ def test_locator_pro_full_pipeline():
     cover_text = " ".join(doc[0].get_text().split())
     assert "Prestige Regency Car Wash Services" in cover_text
     assert "Ms.Pamela" in cover_text
+    assert "Prepared by:" in cover_text
+    assert "Ajmal" in cover_text
 
     quote_text = " ".join(doc[1].get_text().split())
     assert "M/S prestige regency car wash services" in quote_text

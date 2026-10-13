@@ -140,6 +140,28 @@ def _format_customer_name_paragraph(p, customer_name: str) -> int:
     return len(lines)
 
 
+def _set_cover_field(p, text: str) -> None:
+    runs = p.xpath("./w:r", namespaces=NS)
+    if not runs:
+        r = etree.SubElement(p, f"{{{W_NS}}}r")
+    else:
+        r = runs[0]
+    r.clear()
+    rpr = etree.SubElement(r, f"{{{W_NS}}}rPr")
+    rf = etree.SubElement(rpr, f"{{{W_NS}}}rFonts")
+    rf.set(f"{{{W_NS}}}ascii", "Open Sans")
+    rf.set(f"{{{W_NS}}}hAnsi", "Open Sans")
+    rf.set(f"{{{W_NS}}}cs", "Open Sans")
+    etree.SubElement(rpr, f"{{{W_NS}}}b")
+    etree.SubElement(rpr, f"{{{W_NS}}}color").set(f"{{{W_NS}}}val", "FFFFFF")
+    t = etree.SubElement(r, f"{{{W_NS}}}t")
+    t.text = text
+    if text.startswith(" ") or text.endswith(" "):
+        t.set(f"{{{W_NS}}}space", "preserve")
+    for r_extra in runs[1:]:
+        p.remove(r_extra)
+
+
 def _sync_to_label_paragraph(p, n_lines: int) -> None:
     runs = p.xpath("./w:r", namespaces=NS)
     if not runs:
@@ -239,6 +261,63 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
                 for r_extra in runs[1:]:
                     for t_extra in r_extra.xpath("./w:t", namespaces=NS):
                         t_extra.text = ""
+
+    # Third pass: Cover textboxes in p1 for Prepared by and Sales Person fields
+    p1_nodes = root.xpath("//w:body/w:p[1]", namespaces=NS)
+    if p1_nodes:
+        p1 = p1_nodes[0]
+        for r in p1.xpath(".//v:rect", namespaces=NS):
+            style = r.get("style", "")
+            if "v-text-anchor:bottom" in style:
+                r.set("style", style.replace("v-text-anchor:bottom", "v-text-anchor:top"))
+
+        for ac in p1.xpath(".//mc:AlternateContent", namespaces=NS):
+            for branch in [ac.xpath("./mc:Choice", namespaces=NS), ac.xpath("./mc:Fallback", namespaces=NS)]:
+                if not branch:
+                    continue
+                b = branch[0]
+                b_ps = b.xpath(".//w:p", namespaces=NS)
+                b_texts = ["".join(p.xpath(".//w:t/text()", namespaces=NS)).strip() for p in b_ps]
+
+                # Labels text box: ensure "Prepared by:" is populated directly below "Attn:"
+                if any(t == "Attn:" for t in b_texts) and any("Reference No:" in t for t in b_texts):
+                    attn_idx = None
+                    prep_idx = None
+                    for idx, t in enumerate(b_texts):
+                        if t == "Attn:":
+                            attn_idx = idx
+                        elif "Prepared by" in t:
+                            prep_idx = idx
+                    target_idx = prep_idx if prep_idx is not None else (attn_idx + 1 if attn_idx is not None and attn_idx + 1 < len(b_ps) else None)
+                    if target_idx is not None:
+                        _set_cover_field(b_ps[target_idx], "Prepared by:")
+
+                # Values text box: ensure salesperson name is populated directly below contact name
+                contact_match = norm_contact_name if norm_contact_name else norm_customer_name
+                is_values_box = any(
+                    t.startswith(proposal.reference_no[:8])
+                    or t.startswith("LOGI_")
+                    or "Mr. Aman" in t
+                    or (contact_match and contact_match in t)
+                    or (norm_customer_name and norm_customer_name[:10] in t)
+                    or "Ajmal Roshan" in t
+                    for t in b_texts
+                    if t
+                )
+                if is_values_box:
+                    contact_idx = None
+                    sales_idx = None
+                    for idx, t in enumerate(b_texts):
+                        if t in {"Mr. Aman", norm_contact_name, contact_match}:
+                            contact_idx = idx
+                        elif any(k in t for k in ["Ajmal Roshan", "Ajmal", "Roshan", "Umarmukthadh", "Sergey"]):
+                            sales_idx = idx
+                    if contact_idx is None and len(b_ps) > 4:
+                        contact_idx = 4
+                    target_idx = sales_idx if sales_idx is not None else (contact_idx + 1 if contact_idx is not None and contact_idx + 1 < len(b_ps) else None)
+                    if target_idx is not None:
+                        _set_cover_field(b_ps[target_idx], norm_sales_person or "Ajmal")
+
 
 
 
