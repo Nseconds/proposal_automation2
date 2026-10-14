@@ -24,7 +24,13 @@ NS = {
 }
 
 
-def _set_cell_text(tr, col_idx: int, text: str, clear_all_extra: bool = True) -> None:
+def _set_cell_text(
+    tr,
+    col_idx: int,
+    text: str,
+    clear_all_extra: bool = True,
+    bold: bool | None = None,
+) -> None:
     tcs = tr.xpath("./w:tc", namespaces=NS)
     if col_idx >= len(tcs):
         return
@@ -40,15 +46,34 @@ def _set_cell_text(tr, col_idx: int, text: str, clear_all_extra: bool = True) ->
         t.text = text
         if text.startswith(" ") or text.endswith(" "):
             t.set(f"{{{W_NS}}}space", "preserve")
+        target_r = r
     else:
-        t_nodes = runs[0].xpath("./w:t", namespaces=NS)
+        target_r = runs[0]
+        t_nodes = target_r.xpath("./w:t", namespaces=NS)
         if not t_nodes:
-            t = etree.SubElement(runs[0], f"{{{W_NS}}}t")
+            t = etree.SubElement(target_r, f"{{{W_NS}}}t")
             t.text = text
         else:
             t_nodes[0].text = text
         if text.startswith(" ") or text.endswith(" "):
             t_nodes[0].set(f"{{{W_NS}}}space", "preserve")
+
+    if bold is not None:
+        rPr_list = target_r.xpath("./w:rPr", namespaces=NS)
+        if not rPr_list:
+            rPr = etree.SubElement(target_r, f"{{{W_NS}}}rPr")
+        else:
+            rPr = rPr_list[0]
+        if bold:
+            if not rPr.xpath("./w:b", namespaces=NS):
+                etree.SubElement(rPr, f"{{{W_NS}}}b")
+            if not rPr.xpath("./w:bCs", namespaces=NS):
+                etree.SubElement(rPr, f"{{{W_NS}}}bCs")
+        else:
+            for b in rPr.xpath("./w:b", namespaces=NS):
+                rPr.remove(b)
+            for bCs in rPr.xpath("./w:bCs", namespaces=NS):
+                rPr.remove(bCs)
 
     if clear_all_extra:
         for r in runs[1:]:
@@ -382,10 +407,15 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
 
                     item_qty = item.quantity
                     item_unit = item.unit_price
-                    item_tot = line_total(item)
+                    is_discount = (item.item_type == "discount" or item.product == "special_discount")
+                    item_tot = abs(line_total(item)) if is_discount else line_total(item)
 
                     _set_cell_text(new_row, 0, str(2 + item_idx))
-                    _set_cell_text(new_row, 1, item.description)
+                    desc_text = item.description or item.product.replace("_", " ").title()
+                    if is_discount:
+                        if not desc_text.startswith("(-)"):
+                            desc_text = f"(-) {desc_text}"
+                    _set_cell_text(new_row, 1, desc_text, bold=is_discount)
                     _set_cell_text(new_row, 2, f"{item_qty:02d}")
                     _set_cell_text(new_row, 3, format_money(item_unit))
                     _set_cell_text(new_row, 4, format_money(item_tot))

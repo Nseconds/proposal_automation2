@@ -88,6 +88,8 @@ SEPARATORS_PATTERN = re.compile(r"[:=–—\-]")
 
 def _normalize_label(text: str) -> str:
     cleaned = text.strip().strip("*").strip(":=-–—").strip()
+    cleaned = re.sub(r"^\s*[\(\[]\s*[-–—+]\s*[\)\]]\s*", "", cleaned)
+    cleaned = re.sub(r"\s*[\(\[]\s*[-–—+]\s*[\)\]]\s*$", "", cleaned)
     cleaned = re.sub(r"[:=–—\-]+", " ", cleaned)
     cleaned = re.sub(r"\s+", " ", cleaned).lower().strip()
     return cleaned
@@ -246,12 +248,33 @@ def _is_optional(text: str) -> bool:
 
 
 def _normalize_product(raw_name: str) -> tuple[str, str, str]:
-    cleaned = _normalize_label(raw_name)
+    stripped_name = re.sub(r"^\s*[\(\[]\s*[-–—+]\s*[\)\]]\s*", "", raw_name)
+    stripped_name = re.sub(r"\s*[\(\[]\s*[-–—+]\s*[\)\]]\s*$", "", stripped_name)
+    cleaned = _normalize_label(stripped_name)
+
+    is_explicit_negative = bool(re.search(r"[\(\[]\s*[-–—]\s*[\)\]]|^[-–—]\s+", raw_name))
+
     for product_id, info in PRODUCTS.items():
         aliases = [product_id] + info.get("aliases", [])
         for alias in aliases:
             if cleaned == _normalize_label(alias):
+                desc = raw_name.strip()
+                if info.get("item_type") == "discount":
+                    if not desc.startswith("(-)"):
+                        desc = f"(-) {desc.lstrip('-').strip()}"
+                    else:
+                        desc = re.sub(r"^[\(\[]\s*[-–—]\s*[\)\]]\s*", "(-) ", desc)
+                    return product_id, desc, "discount"
                 return product_id, info.get("description", raw_name), info.get("item_type", "product")
+
+    if is_explicit_negative or "discount" in cleaned.split():
+        desc = raw_name.strip()
+        if not desc.startswith("(-)"):
+            desc = f"(-) {desc.lstrip('-').strip()}"
+        else:
+            desc = re.sub(r"^[\(\[]\s*[-–—]\s*[\)\]]\s*", "(-) ", desc)
+        return "special_discount", desc, "discount"
+
     if cleaned in {"asateel", "asateel hardware", "asateel hardware price", "asateel fee", "asateel pricing", "asateel price"}:
         return "asateel", "ASATEEL", "product"
     return cleaned.replace(" ", "_"), raw_name.strip(), "product"
@@ -381,9 +404,10 @@ def _parse_price_lines(lines: Iterable[str], default_quantity: int) -> list[Quot
         elif product_id in {"subscription", "pricing", "rental_subscription"}:
             quantity = default_quantity
             item_type = "subscription"
-        elif product_id == "special_discount":
-            quantity = 1
+        elif product_id == "special_discount" or item_type == "discount":
             item_type = "discount"
+            if "x" not in value_text.lower() and "×" not in value_text and not re.search(r"\b(?:qty|nos?)\b", value_text, re.I):
+                quantity = 1
         elif "x" not in value_text.lower() and "×" not in value_text:
             quantity = default_quantity
 

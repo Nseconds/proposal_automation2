@@ -9,15 +9,19 @@ def line_total(item: QuotationItem) -> float:
         return 0.0
 
     value = item.quantity * item.unit_price
-    if item.item_type == "discount":
+    if item.item_type == "discount" or item.product == "special_discount":
         return -abs(value)
     return value
 
 
 def calculate(items: list[QuotationItem]) -> CalculationResult:
-    subtotal = round(sum(line_total(item) for item in items), 2)
-    if subtotal < 0:
-        subtotal = 0.0
+    raw_subtotal = sum(line_total(item) for item in items)
+    if raw_subtotal < 0:
+        raise ValueError(
+            f"Total discounts ({abs(raw_subtotal):.2f}) exceed subtotal of chargeable items. "
+            "Discounts cannot exceed the sum of chargeable items."
+        )
+    subtotal = round(raw_subtotal, 2)
 
     vat = round(subtotal * VAT_RATE, 2)
     total = round(subtotal + vat, 2)
