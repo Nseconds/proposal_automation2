@@ -61,7 +61,7 @@ def _apply_fixed_clientele_page(pdf_path: Path, reference_no: str | None = None)
         for pattern in ["CARA_4763/04/2025", "Ref No. CARA_4763/04/2025"]:
             areas = last_page.search_for(pattern)
             for rect in areas:
-                last_page.add_redact_annot(rect, text=f"Ref No. {reference_no}", fontname="helv", fontsize=9)
+                last_page.add_redact_annot(rect, text=f"{reference_no}", fontname="helv", fontsize=9)
             if areas:
                 last_page.apply_redactions()
 

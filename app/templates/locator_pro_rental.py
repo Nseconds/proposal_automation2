@@ -150,8 +150,8 @@ def update_all_reference_numbers(xml_bytes: bytes, reference_number: str) -> byt
             _set_paragraph_text(p, reference_number)
             modified = True
 
-        elif direct_text.startswith("Ref No.") or direct_text.startswith("Ref No "):
-            _set_paragraph_text(p, f"Ref No. {reference_number}")
+        elif direct_text.startswith("Ref No.") or direct_text.startswith("Ref No ") or direct_text.startswith("Ref No:") or direct_text.startswith("Ref:"):
+            _set_paragraph_text(p, reference_number)
             modified = True
 
     if not modified:
@@ -411,25 +411,31 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
         if len(rows) > 4:
             _set_cell_text(rows[-1], 4, format_money(total), clear_all_extra=True)
 
-    # Paragraph 6: Renewal Note ("AED 444.00 (plus VAT)")
+    # Paragraph 6: Renewal Note / NOTE Section
     p6_nodes = root.xpath("//w:body/w:p[6]", namespaces=NS)
     if p6_nodes:
         p6 = p6_nodes[0]
-        runs6 = p6.xpath("./w:r", namespaces=NS)
+        customer_notes = proposal.customer_facing_notes
         ren_val = format_money(renewal_amount)
-        for r in runs6:
-            for t in r.xpath("./w:t", namespaces=NS):
-                if t.text and t.text.endswith("AED"):
-                    t.text = t.text + " "
-                    t.set(f"{{{W_NS}}}space", "preserve")
-                elif t.text == "xx":
-                    t.text = f"{ren_val}"
-                    t.set(f"{{{W_NS}}}space", "preserve")
-                elif t.text and t.text.startswith(".00"):
-                    t.text = t.text[3:]
-                    if not t.text.startswith(" "):
-                        t.text = " " + t.text
-                    t.set(f"{{{W_NS}}}space", "preserve")
+        if customer_notes:
+            from ..note_filter import render_combined_note_section
+            renewal_text = f"Annual Subscription charges from Second year onwards will be AED{ren_val} (plus VAT) per vehicle per year."
+            render_combined_note_section(p6, renewal_text, customer_notes, w_ns=W_NS, ns=NS)
+        else:
+            runs6 = p6.xpath("./w:r", namespaces=NS)
+            for r in runs6:
+                for t in r.xpath("./w:t", namespaces=NS):
+                    if t.text and t.text.endswith("AED"):
+                        t.text = t.text + " "
+                        t.set(f"{{{W_NS}}}space", "preserve")
+                    elif t.text == "xx":
+                        t.text = f"{ren_val}"
+                        t.set(f"{{{W_NS}}}space", "preserve")
+                    elif t.text and t.text.startswith(".00"):
+                        t.text = t.text[3:]
+                        if not t.text.startswith(" "):
+                            t.text = " " + t.text
+                        t.set(f"{{{W_NS}}}space", "preserve")
 
     return etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
 

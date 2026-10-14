@@ -180,11 +180,12 @@ Contact Name : Mr. parthip
         direct_ref_count = 0
         for idx, p in enumerate(ps):
             direct_text = "".join(p.xpath("./w:r/w:t/text()", namespaces=NS)).strip()
-            if "Ref No." in direct_text:
+            if proposal.reference_no in direct_text:
                 direct_ref_count += 1
+                assert "Ref No." not in direct_text, f"Footer must not contain 'Ref No.' prefix: {direct_text}"
             else:
                 full_text = "".join(p.xpath(".//w:t/text()", namespaces=NS)).strip()
-                if "Ref No." in full_text:
+                if proposal.reference_no in full_text:
                     assert direct_text == "", f"Container paragraph #{idx} should have empty direct text"
 
         assert direct_ref_count == 2, f"Expected exactly 2 direct ref paragraphs in footer XML, got {direct_ref_count}"

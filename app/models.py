@@ -78,6 +78,16 @@ class ProposalData(BaseModel):
         self.note = value
 
     @property
+    def customer_facing_notes(self) -> list[str]:
+        from .note_filter import get_customer_facing_notes
+        return get_customer_facing_notes(self.note)
+
+    @property
+    def customer_facing_note(self) -> str:
+        notes = self.customer_facing_notes
+        return "\n".join(notes) if notes else ""
+
+    @property
     def customer_name(self) -> str:
         return self.customer.name
 

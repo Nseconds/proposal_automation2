@@ -349,55 +349,12 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
             ren_val = proposal.renewal.amount if proposal.renewal.amount is not None else 444.0
             ren_str = f"{ren_val:,.2f}" if isinstance(ren_val, (int, float)) else str(ren_val)
 
-            user_note = proposal.user_note.strip() if proposal.user_note else ""
+            customer_notes = proposal.customer_facing_notes
 
-            if user_note:
-                # Combined NOTE: automatic renewal note (a.) + user_note (b.)
-                pPr_elem = pPr[0] if pPr else None
-                p.clear()
-                if pPr_elem is not None:
-                    p.append(pPr_elem)
-
-                # Heading "NOTE:"
-                r_head = etree.SubElement(p, f"{{{W_NS}}}r")
-                rPr_head = etree.SubElement(r_head, f"{{{W_NS}}}rPr")
-                rf = etree.SubElement(rPr_head, f"{{{W_NS}}}rFonts")
-                rf.set(f"{{{W_NS}}}ascii", "Open Sans")
-                rf.set(f"{{{W_NS}}}hAnsi", "Open Sans")
-                rf.set(f"{{{W_NS}}}cs", "Open Sans")
-                etree.SubElement(rPr_head, f"{{{W_NS}}}b")
-                etree.SubElement(rPr_head, f"{{{W_NS}}}sz").set(f"{{{W_NS}}}val", "24")
-                etree.SubElement(rPr_head, f"{{{W_NS}}}szCs").set(f"{{{W_NS}}}val", "24")
-                t_head = etree.SubElement(r_head, f"{{{W_NS}}}t")
-                t_head.text = "NOTE:"
-
-                etree.SubElement(r_head, f"{{{W_NS}}}br")
-
-                # Entry a
-                r_a = etree.SubElement(p, f"{{{W_NS}}}r")
-                rPr_a = etree.SubElement(r_a, f"{{{W_NS}}}rPr")
-                rf_a = etree.SubElement(rPr_a, f"{{{W_NS}}}rFonts")
-                rf_a.set(f"{{{W_NS}}}ascii", "Open Sans")
-                rf_a.set(f"{{{W_NS}}}hAnsi", "Open Sans")
-                rf_a.set(f"{{{W_NS}}}cs", "Open Sans")
-                etree.SubElement(rPr_a, f"{{{W_NS}}}sz").set(f"{{{W_NS}}}val", "24")
-                etree.SubElement(rPr_a, f"{{{W_NS}}}szCs").set(f"{{{W_NS}}}val", "24")
-                t_a = etree.SubElement(r_a, f"{{{W_NS}}}t")
-                t_a.text = f"a. Annual Subscription charges from Second year onwards will be AED{ren_str} (plus VAT) per vehicle per year."
-
-                etree.SubElement(r_a, f"{{{W_NS}}}br")
-
-                # Entry b
-                r_b = etree.SubElement(p, f"{{{W_NS}}}r")
-                rPr_b = etree.SubElement(r_b, f"{{{W_NS}}}rPr")
-                rf_b = etree.SubElement(rPr_b, f"{{{W_NS}}}rFonts")
-                rf_b.set(f"{{{W_NS}}}ascii", "Open Sans")
-                rf_b.set(f"{{{W_NS}}}hAnsi", "Open Sans")
-                rf_b.set(f"{{{W_NS}}}cs", "Open Sans")
-                etree.SubElement(rPr_b, f"{{{W_NS}}}sz").set(f"{{{W_NS}}}val", "24")
-                etree.SubElement(rPr_b, f"{{{W_NS}}}szCs").set(f"{{{W_NS}}}val", "24")
-                t_b = etree.SubElement(r_b, f"{{{W_NS}}}t")
-                t_b.text = f"b. {user_note}"
+            if customer_notes:
+                from ..note_filter import render_combined_note_section
+                renewal_text = f"Annual Subscription charges from Second year onwards will be AED{ren_str} (plus VAT) per vehicle per year."
+                render_combined_note_section(p, renewal_text, customer_notes, w_ns=W_NS, ns=NS)
             else:
                 if proposal.renewal.amount is not None:
                     runs = p.xpath("./w:r", namespaces=NS)
@@ -836,8 +793,8 @@ def update_all_reference_numbers(xml_bytes: bytes, reference_number: str) -> byt
             modified = True
 
         # FOOTER / PAGE DYNAMIC REFERENCE
-        elif direct_text.startswith("Ref No.") or direct_text.startswith("Ref No "):
-            _set_paragraph_text(p, f"Ref No. {reference_number}")
+        elif direct_text.startswith("Ref No.") or direct_text.startswith("Ref No ") or direct_text.startswith("Ref No:") or direct_text.startswith("Ref:"):
+            _set_paragraph_text(p, reference_number)
             modified = True
 
     if not modified:

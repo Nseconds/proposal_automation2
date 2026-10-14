@@ -544,7 +544,7 @@ def parse_quotation(text: str) -> ProposalData:
     if raw_contact_email:
         if "@" in raw_contact_email:
             contact_email = raw_contact_email
-        else:
+        elif not re.match(r"^(?:n/?a|none|nil|null|blank|\[blank\]|\[none\]|-+|–+|—+|\s*)$", raw_contact_email.strip(), re.I):
             if note:
                 note = f"{note} {raw_contact_email}".strip()
             else:

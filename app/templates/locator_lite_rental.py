@@ -153,8 +153,8 @@ def update_all_reference_numbers(xml_bytes: bytes, reference_number: str) -> byt
             _set_paragraph_text(p, reference_number)
             modified = True
 
-        elif direct_text.startswith("Ref No.") or direct_text.startswith("Ref No "):
-            _set_paragraph_text(p, f"Ref No. {reference_number}")
+        elif direct_text.startswith("Ref No.") or direct_text.startswith("Ref No ") or direct_text.startswith("Ref No:") or direct_text.startswith("Ref:"):
+            _set_paragraph_text(p, reference_number)
             modified = True
 
     if not modified:
@@ -337,14 +337,23 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
         if len(rows) > 4:
             _set_cell_text(rows[-1], 4, format_money(total), clear_all_extra=True)
 
-    # Paragraph 6: Renewal Note ("AEDxx.00")
-    p6 = root.xpath("//w:body/w:p[6]", namespaces=NS)[0]
-    runs6 = p6.xpath("./w:r", namespaces=NS)
-    for r in runs6:
-        for t in r.xpath("./w:t", namespaces=NS):
-            if t.text == "xx":
-                ren_val = int(renewal_amount) if int(renewal_amount) == renewal_amount else format_money(renewal_amount)
-                t.text = str(ren_val)
+    # Paragraph 6: Renewal Note / NOTE Section
+    p6_nodes = root.xpath("//w:body/w:p[6]", namespaces=NS)
+    if p6_nodes:
+        p6 = p6_nodes[0]
+        customer_notes = proposal.customer_facing_notes
+        ren_val = int(renewal_amount) if int(renewal_amount) == renewal_amount else format_money(renewal_amount)
+        if customer_notes:
+            from ..note_filter import render_combined_note_section
+            ren_display = f"{ren_val}.00" if isinstance(ren_val, int) else str(ren_val)
+            renewal_text = f"Annual Subscription charges from Second year onwards will be AED{ren_display} (plus VAT) per vehicle per year."
+            render_combined_note_section(p6, renewal_text, customer_notes, w_ns=W_NS, ns=NS)
+        else:
+            runs6 = p6.xpath("./w:r", namespaces=NS)
+            for r in runs6:
+                for t in r.xpath("./w:t", namespaces=NS):
+                    if t.text == "xx":
+                        t.text = str(ren_val)
 
     return etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
 

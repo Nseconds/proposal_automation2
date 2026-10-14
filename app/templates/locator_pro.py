@@ -398,34 +398,112 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
             _set_cell_text(rows[-2], 4, format_money(calc_res.vat))
             _set_cell_text(rows[-1], 4, format_money(calc_res.total))
 
-    # 4. Update Renewal Note Paragraph
+    # 4. Update Renewal Note Paragraph / NOTE Section
     for p in root.xpath("//w:p", namespaces=NS):
         p_text = "".join(p.xpath(".//text()")).strip()
         if "Annual Subscription charges from Second year onwards" in p_text:
-            runs = p.xpath("./w:r", namespaces=NS)
-            if len(runs) >= 7:
-                # Run index 5 is 'xx', Run index 6 is '.00 (plus VAT)...'
-                t5 = runs[5].xpath("./w:t", namespaces=NS)
-                t6 = runs[6].xpath("./w:t", namespaces=NS)
-                ren_val = format_money(proposal.renewal.amount) if proposal.renewal.amount is not None else "360.00"
-                if t5:
-                    t5[0].text = ren_val
-                if t6:
-                    t6[0].text = " (plus VAT) per vehicle per year."
+            customer_notes = proposal.customer_facing_notes
+            ren_val = format_money(proposal.renewal.amount) if proposal.renewal.amount is not None else "360.00"
+            if customer_notes:
+                from ..note_filter import render_combined_note_section
+                renewal_text = f"Annual Subscription charges from Second year onwards will be AED{ren_val} (plus VAT) per vehicle per year."
+                render_combined_note_section(p, renewal_text, customer_notes, w_ns=W_NS, ns=NS)
+            else:
+                runs = p.xpath("./w:r", namespaces=NS)
+                if len(runs) >= 7:
+                    # Run index 5 is 'xx', Run index 6 is '.00 (plus VAT)...'
+                    t5 = runs[5].xpath("./w:t", namespaces=NS)
+                    t6 = runs[6].xpath("./w:t", namespaces=NS)
+                    if t5:
+                        t5[0].text = ren_val
+                    if t6:
+                        t6[0].text = " (plus VAT) per vehicle per year."
+                        t6[0].set(f"{{{W_NS}}}space", "preserve")
 
     return etree.tostring(root, encoding="utf-8", xml_declaration=True)
 
 
+def _set_paragraph_text(p, text: str) -> None:
+    runs = p.xpath("./w:r", namespaces=NS)
+    if not runs:
+        r = etree.SubElement(p, f"{{{W_NS}}}r")
+        t = etree.SubElement(r, f"{{{W_NS}}}t")
+        t.text = text
+        return
+
+    t_run = runs[0]
+    t_nodes = t_run.xpath("./w:t", namespaces=NS)
+    if not t_nodes:
+        t = etree.SubElement(t_run, f"{{{W_NS}}}t")
+        t.text = text
+    else:
+        t_nodes[0].text = text
+
+    for r in runs:
+        if r != t_run:
+            for t in r.xpath("./w:t", namespaces=NS):
+                t.text = ""
+
+
+def update_all_reference_numbers(xml_bytes: bytes, reference_number: str) -> bytes:
+    """Synchronize all dynamic reference numbers across XML parts (Footers, Headers, etc.)."""
+    if not xml_bytes or not reference_number:
+        return xml_bytes
+
+    root = etree.fromstring(xml_bytes)
+    modified = False
+
+    all_ps = root.xpath("//w:p", namespaces=NS)
+    for p in all_ps:
+        direct_text = "".join(p.xpath("./w:r/w:t/text()", namespaces=NS)).strip()
+        if not direct_text:
+            continue
+
+        if (
+            direct_text.startswith("CARA_")
+            or direct_text.startswith("STL_")
+            or direct_text.startswith("LOGI_")
+            or direct_text.startswith("IMEF_")
+            or direct_text == "LOGI_4941/08/2026"
+            or bool(re.match(r"^[A-Z0-9]+_\d+/\d+/\d+$", direct_text))
+        ):
+            _set_paragraph_text(p, reference_number)
+            modified = True
+
+        elif direct_text.startswith("Ref No.") or direct_text.startswith("Ref No ") or direct_text.startswith("Ref No:") or direct_text.startswith("Ref:"):
+            _set_paragraph_text(p, reference_number)
+            modified = True
+
+    if not modified:
+        return xml_bytes
+
+    return etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
+
+
 def generate(proposal: ProposalData, template_path: Path, output_path: Path) -> Path:
     output_path.parent.mkdir(parents=True, exist_ok=True)
+    temp_output = output_path.with_suffix(".tmp.docx")
+
+    ref_num = proposal.reference_no
 
     with zipfile.ZipFile(template_path, "r") as z_in:
-        with zipfile.ZipFile(output_path, "w", zipfile.ZIP_DEFLATED) as z_out:
+        with zipfile.ZipFile(temp_output, "w", zipfile.ZIP_DEFLATED) as z_out:
             for item in z_in.infolist():
                 data = z_in.read(item.filename)
                 if item.filename == "word/document.xml":
                     data = _update_document_xml(data, proposal)
+                    data = update_all_reference_numbers(data, ref_num)
                     data = enforce_section_isolation(data)
+                elif (
+                    item.filename.startswith("word/footer")
+                    or item.filename.startswith("word/header")
+                    or item.filename.startswith("word/footnotes")
+                    or item.filename.startswith("word/endnotes")
+                ):
+                    data = update_all_reference_numbers(data, ref_num)
                 z_out.writestr(item, data)
 
+    if output_path.exists():
+        output_path.unlink()
+    temp_output.replace(output_path)
     return output_path
