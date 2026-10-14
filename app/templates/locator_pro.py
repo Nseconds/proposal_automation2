@@ -209,11 +209,13 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
     norm_contact_name = proposal.display_contact_name
     norm_sales_person = proposal.display_sales_person
 
-    # Adjust DrawingML bodyPr insets and vertical anchoring to prevent vertical clipping
-    for b in root.xpath('//*[local-name()="bodyPr"]'):
-        b.set("tIns", "0")
-        b.set("bIns", "0")
-        b.set("anchor", "t")
+    # Adjust DrawingML bodyPr insets and vertical anchoring on cover page (p1) to prevent vertical clipping
+    p1_nodes = root.xpath("//w:body/w:p[1]", namespaces=NS)
+    if p1_nodes:
+        for b in p1_nodes[0].xpath('.//*[local-name()="bodyPr"]'):
+            b.set("tIns", "0")
+            b.set("bIns", "0")
+            b.set("anchor", "t")
 
     # Target all paragraphs in both mc:Choice (DrawingML) and mc:Fallback (VML)
     all_ps = root.xpath("//w:p", namespaces=NS)

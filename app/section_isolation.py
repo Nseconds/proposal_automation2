@@ -190,8 +190,10 @@ def enforce_section_isolation(xml_bytes: bytes) -> bytes:
                 pgMar[0].set(f"{{{W_NS}}}top", "2960")
                 pgMar[0].set(f"{{{W_NS}}}bottom", "720")
 
-    # 3. Remove autospacing overhead on body paragraphs to allow tight layout fits
+    # 3. Remove autospacing overhead on body paragraphs to allow tight layout fits (excluding text boxes)
     for sp in root.xpath("//w:spacing", namespaces=NS):
+        if sp.xpath("ancestor::*[local-name()='txbxContent' or local-name()='textbox']"):
+            continue
         if f"{{{W_NS}}}beforeAutospacing" in sp.attrib:
             del sp.attrib[f"{{{W_NS}}}beforeAutospacing"]
         if f"{{{W_NS}}}afterAutospacing" in sp.attrib:
