@@ -44,12 +44,14 @@ FIELD_ALIASES: dict[str, list[str]] = {
     ],
     "hardware_price": [
         "hw", "hardware", "hardware price", "Hw", "HW", "Hardware", "Hardware price",
-        "h/w", "hw price", "hardware cost",
+        "h/w", "hw price", "hardware cost", "device", "devices", "gps device", "tracking device",
+        "gps tracking device", "device charge", "device price", "hardware charge",
     ],
     "subscription_price": [
         "subs", "sw", "subscription", "subscription price", "annual subscription",
         "Subs", "SUBS", "Subs:", "Sw", "SW", "Subscription", "Subscription price",
-        "s/w", "sw price", "sub price",
+        "s/w", "sw price", "sub price", "subscription charge", "subscription charges",
+        "annual subscription charge", "annual subscription charges", "software charge", "software charges",
     ],
     "renewal": [
         "renewal", "renewal fee", "renewal cost", "renewal price", "renewal pricing",
@@ -67,6 +69,7 @@ FIELD_ALIASES: dict[str, list[str]] = {
         "Contact Number", "Contact number",
         "number:mobile", "number mobile", "mobile number", "phone number", "phone:mobile",
         "mobile:number", "contact no", "contact mob", "mob", "tel", "telephone",
+        "number:mobile:", "phone:mobile:", "number: mobile:", "phone: mobile:",
     ],
     "contact_email": [
         "contact email", "email", "e-mail", "Contact Email", "Contact email", "mail", "contact e-mail",
@@ -142,7 +145,8 @@ def _find_field_split(line: str) -> tuple[str, str, str] | None:
     for match in SEPARATORS_PATTERN.finditer(line):
         candidate_left = line[:match.start()]
         recognized = _is_recognized_label(candidate_left)
-        if recognized is not None:
+        is_prod = _normalize_label(candidate_left) in ALL_PRODUCT_ALIASES
+        if recognized is not None or is_prod:
             if best_candidate is None or len(candidate_left.strip()) > len(best_candidate[0].strip()):
                 best_candidate = (candidate_left, line[match.end():], match.group(0))
 
@@ -166,7 +170,28 @@ def _find_field_split(line: str) -> tuple[str, str, str] | None:
                 cand_len = len(m.group(1))
                 return line[:cand_len], line[cand_len:].strip(), " "
 
-    # 3. Fallback to standard colon split for product lines or unspecified keys
+    # Single-word quantity label followed by 1+ space and number / value (e.g. "Quantity 605", "Qty 10")
+    qty_ws_match = re.match(r"^(quantity|qty|vehicles)\s+(\d+.*)$", line.strip(), re.I)
+    if qty_ws_match:
+        cand_len = len(qty_ws_match.group(1))
+        return line[:cand_len], line[cand_len:].strip(), " "
+
+    # 3. Product aliases followed by whitespace (or optional separator) and price/numeric expression
+    for prod_alias in sorted(ALL_PRODUCT_ALIASES, key=len, reverse=True):
+        pattern = rf"^({re.escape(prod_alias)})(?:\s*[:=–—\-]\s*|\s+)(\S.*)$"
+        m = re.match(pattern, line.strip(), re.I)
+        if m:
+            val_text = m.group(2).strip()
+            if _find_number(val_text) is not None or _is_standalone_price_line(val_text) or _is_optional(val_text):
+                cand_len = len(m.group(1))
+                left = line[:cand_len]
+                sep_and_right = line[cand_len:]
+                sep_match = re.match(r"^\s*([:=–—\-]?)\s*(.*)$", sep_and_right)
+                sep = sep_match.group(1) if (sep_match and sep_match.group(1)) else " "
+                right = sep_match.group(2) if sep_match else val_text
+                return left, right, sep
+
+    # 4. Fallback to standard colon split for product lines or unspecified keys
     if ":" in line:
         left, right = line.split(":", 1)
         return left, right, ":"
@@ -391,6 +416,15 @@ def _parse_price_lines(lines: Iterable[str], default_quantity: int) -> list[Quot
         if price is None:
             continue
 
+        # Check for ambiguous unit-versus-one-time charge basis
+        ambiguous_basis_pattern = r"\b(?:lump\s*sum|flat\s*fee|total\s*charge|one-time\s*total|per\s*job|for\s*all\s*vehicles?|fleet\s*total)\b"
+        if re.search(ambiguous_basis_pattern, value_text + " " + name, re.I):
+            if "x" not in value_text.lower() and "×" not in value_text and not re.search(r"\b(?:qty|nos?|units?)\b", value_text, re.I):
+                raise ValueError(
+                    f"Ambiguous unit-versus-one-time pricing charge basis: '{raw}'. "
+                    "Please specify explicit quantity or charge basis (e.g. '... x 01 nos' or '... per vehicle')."
+                )
+
         optional = _is_optional(value_text)
         free_of_cost = bool(re.search(r"\b(?:free\s+of\s+cost|foc)\b|\bfree\b", value_text + " " + name + " " + last_header, re.I))
         product_id, description, item_type = _normalize_product(name)
@@ -529,23 +563,60 @@ def parse_quotation(text: str) -> ProposalData:
     lead_source = fields.get("lead_source", "")
 
     raw_impl = fields.get("implementation_type", "")
-    if raw_impl:
-        if raw_impl.lower().strip() in {"locator", "space", "purchased", "standard", "standard locator"}:
-            implementation_type = "locator"
-        elif "migration" in raw_impl.lower():
-            implementation_type = raw_impl.strip()
-        else:
-            implementation_type = raw_impl.strip()
+    impl_lower = raw_impl.lower().strip() if raw_impl else ""
+
+    if impl_lower in {"locator", "space", "purchased", "standard", "standard locator"}:
+        implementation_type = "locator"
+    elif "migration" in impl_lower:
+        implementation_type = raw_impl.strip()
+    elif impl_lower in {"locator pro", "pro"}:
+        implementation_type = "locator"
+        if not category:
+            category = "pro"
+    elif impl_lower in {"locator pro rental", "pro rental", "pro ( rental )", "locator pro ( rental )"}:
+        implementation_type = "rental"
+        if not category:
+            category = "pro rental"
+    elif impl_lower in {"locator lite rental", "lite rental", "lite ( rental )", "locator lite ( rental )"}:
+        implementation_type = "rental"
+        if not category:
+            category = "lite rental"
+    elif impl_lower in {"locator lite", "lite"}:
+        implementation_type = "locator"
+        if not category:
+            category = "lite"
+    elif impl_lower == "asateel":
+        implementation_type = "asateel"
+        if not category:
+            category = "asateel"
     else:
-        implementation_type = ""
+        implementation_type = raw_impl.strip() if raw_impl else ""
 
     # Category Detection & Inference:
     # If explicit category is absent, check if implementation type is an unambiguous category indicator.
-    # Implementation type "asateel" uniquely and unambiguously maps to category "asateel".
-    # Other implementation types (like "locator") are shared across categories and cannot infer category.
+    # Supported unambiguous indicators:
+    # - "locator pro" / "pro" -> category "pro", implementation_type "locator"
+    # - "locator pro rental" / "pro rental" -> category "pro rental", implementation_type "rental"
+    # - "locator lite rental" / "lite rental" -> category "lite rental", implementation_type "rental"
+    # - "locator lite" / "lite" -> category "lite", implementation_type "locator"
+    # - "asateel" -> category "asateel", implementation_type "asateel"
+    # Other implementation types (like "locator" or "rental" alone) are shared across categories and cannot infer category.
     if not category:
-        if implementation_type.lower() == "asateel" or raw_impl.lower().strip() == "asateel":
+        if impl_lower in {"locator pro", "pro"}:
+            category = "pro"
+            implementation_type = "locator"
+        elif impl_lower in {"locator pro rental", "pro rental", "pro ( rental )", "locator pro ( rental )"}:
+            category = "pro rental"
+            implementation_type = "rental"
+        elif impl_lower in {"locator lite rental", "lite rental", "lite ( rental )", "locator lite ( rental )"}:
+            category = "lite rental"
+            implementation_type = "rental"
+        elif impl_lower in {"locator lite", "lite"}:
+            category = "lite"
+            implementation_type = "locator"
+        elif impl_lower == "asateel" or implementation_type.lower() == "asateel":
             category = "asateel"
+            implementation_type = "asateel"
 
     quantity_text = fields.get("quantity", "")
     contact_name = fields.get("contact_name", "")
@@ -558,8 +629,8 @@ def parse_quotation(text: str) -> ProposalData:
         contact_name = raw_name
 
     raw_contact_number = fields.get("contact_number", "")
-    # Clean redundant mobile/phone label prefixes from phone numbers (e.g. "Mobile: 971 52...")
-    contact_number = re.sub(r"^(?:mobile|phone|number|tel|cell)\s*[:=-]?\s*", "", raw_contact_number, flags=re.I).strip()
+    # Clean redundant mobile/phone/number label prefixes from phone numbers (e.g. "Number:Mobile: 971 55...", "Mobile: 971 52...")
+    contact_number = re.sub(r"^(?:(?:mobile|phone|number|tel|cell)\s*[:=-]?\s*)+", "", raw_contact_number, flags=re.I).strip()
 
     raw_contact_email = fields.get("contact_email", "")
     note = _clean_user_note(fields.get("note", ""))
@@ -652,13 +723,21 @@ from .formatter import format_monthly_subscription
 
 
 def _enrich_subscription_description(proposal: ProposalData) -> None:
+    is_pro = "pro" in proposal.category.lower()
+    product_label = "LOCATOR Pro" if is_pro else "LOCATOR Lite"
+    user_access_desc = (
+        "* User account access via Web, iOS, and Android applications for Administrators, "
+        "and mobile application access (iOS and Android) for field staff\n"
+        if is_pro
+        else "* User account access via Web, iOS, and Android applications for Administrators\n"
+    )
     for item in proposal.items:
         if item.product == "subscription":
             monthly_str = format_monthly_subscription(item.unit_price)
             item.description = (
-                "Annual Subscription – GPS Tracking Solution [LOCATOR Lite]\n"
-                "* Access to Premium GPS Tracking Software [LOCATOR Lite]\n"
-                "* User account access via Web, iOS, and Android applications for Administrators\n"
+                f"Annual Subscription – GPS Tracking Solution [{product_label}]\n"
+                f"* Access to Premium GPS Tracking Software [{product_label}]\n"
+                f"{user_access_desc}"
                 "* Annual data connectivity charges for the Etisalat SIM card\n"
                 "* Detailed Training at the Customer's premise\n"
                 f"(AED {monthly_str}/month × 12 months)"

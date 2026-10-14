@@ -399,10 +399,9 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
             # Additional dynamic pricing items if any (e.g. driver_id, immobilizer, discount)
             extra_items = [i for i in proposal.items if i.product not in {"hardware", "subscription"}]
             if extra_items:
-                insert_pos = 3
+                insertion_point = rows[2]
                 for item_idx, item in enumerate(extra_items, 1):
                     new_row = etree.fromstring(etree.tostring(rows[2]))
-                    q_tbl.insert(insert_pos, new_row)
                     _set_dynamic_row_white_background(new_row)
 
                     item_qty = item.quantity
@@ -416,10 +415,12 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
                         if not desc_text.startswith("(-)"):
                             desc_text = f"(-) {desc_text}"
                     _set_cell_text(new_row, 1, desc_text, bold=is_discount)
-                    _set_cell_text(new_row, 2, f"{item_qty:02d}")
+                    _set_cell_text(new_row, 2, f"{item_qty:02d}" if item_qty < 10 else f"{item_qty}")
                     _set_cell_text(new_row, 3, format_money(item_unit))
                     _set_cell_text(new_row, 4, format_money(item_tot))
-                    insert_pos += 1
+
+                    insertion_point.addnext(new_row)
+                    insertion_point = new_row
 
                 rows = q_tbl.xpath("./w:tr", namespaces=NS)
 

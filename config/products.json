@@ -1,11 +1,11 @@
 {
   "hardware": {
-    "aliases": ["hw", "hardware", "h/w"],
+    "aliases": ["hw", "hardware", "h/w", "device", "devices", "gps device", "tracking device", "gps tracking device", "device charge", "device price"],
     "description": "GPS Tracking Device (Teltonika FMC130 – 4G), Installation by our Technicians at the Customer's premise and Software configuration. (Country of Origin: Europe) [ 3-year free replacement guarantee ]",
     "item_type": "product"
   },
   "subscription": {
-    "aliases": ["subs", "subscription", "annual subscription", "sw", "software", "s/w"],
+    "aliases": ["subs", "subscription", "annual subscription", "sw", "software", "s/w", "subscription charge", "subscription charges", "annual subscription charge", "annual subscription charges", "software charge", "software charges"],
     "description": "Annual Subscription – GPS Tracking Solution [LOCATOR Lite]",
     "item_type": "subscription"
   },
@@ -44,5 +44,15 @@
     "description": "Yearly Subscription for platform, Cloud charges, live streaming (platform)",
     "item_type": "subscription",
     "optional_allowed": true
+  },
+  "asateel_certification": {
+    "aliases": ["asateel certification", "asateel certificate", "asateel cert", "asateel compliance", "asateel certification fee", "asateel certification charge", "asateel certification charges"],
+    "description": "ASATEEL Certification",
+    "item_type": "product"
+  },
+  "can_adapter": {
+    "aliases": ["can adapter", "can-adapter", "canbus adapter", "can-bus adapter", "can bus adapter", "canbus", "can bus", "can adapter charge"],
+    "description": "CAN Adapter",
+    "item_type": "product"
   }
 }
