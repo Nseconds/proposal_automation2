@@ -30,12 +30,12 @@
     "item_type": "product"
   },
   "dashcam": {
-    "aliases": ["dash cam", "dashcam"],
+    "aliases": ["dash cam", "dashcam", "dash cam ( 1+1)", "dash cam (1+1)", "dashcam (1+1)", "dashcam ( 1+1)", "dash cam 1+1", "dash cam (1 1)"],
     "description": "Dashcam with 1080 P Front and Cabin cameras with 512 GB memory (Capacity)",
     "item_type": "product"
   },
   "data_card_512gb": {
-    "aliases": ["data card 512 gb", "data card 512gb", "512 gb data card", "512gb data card"],
+    "aliases": ["data card 512 gb", "data card 512gb", "512 gb data card", "512gb data card", "data card", "data card 512 mb", "data card 512mb", "memory card"],
     "description": "Data Storage Card, 512 GB (Memory Card)",
     "item_type": "product"
   },

@@ -40,10 +40,10 @@ EMPTY_NOTE_PATTERN = re.compile(
 _VERBS = r"(?:share|send|forward|issue|dispatch|submit|provide|email|mail|generate|create|prepare|draft)"
 _OBJECTS = r"(?:it|this|that|quote|quotation|proposal|document|draft|copy|file|pdf)"
 _RECIPIENTS = r"(?:client|customer|them|user|me|sales|team|person|party|management)"
-_MODIFIERS = r"(?:asap|urgently|today|now|immediately|once done|after checking|thanks|thank you|plz|pls)"
+_MODIFIERS = r"(?:asap|urgently|today|now|immediately|once done|after checking|thanks|thank you|plz|pls|ols)"
 
 INTERNAL_WORKFLOW_REGEX = re.compile(
-    rf"^(?:(?:please|pls|plz|kindly|can you|could you|request to)\s+)?"
+    rf"^(?:(?:please|pls|plz|ols|kindly|can you|could you|request to)\s+)?"
     rf"(?:just\s+)?"
     rf"(?:(?:check|review|prepare|generate|create|draft)\s+and\s+)?"
     rf"{_VERBS}"
@@ -55,7 +55,7 @@ INTERNAL_WORKFLOW_REGEX = re.compile(
 
 # Secondary patterns for standalone internal phrases
 INTERNAL_STANDALONE_PATTERNS = [
-    re.compile(r"^(?:pls|please|kindly)?\s*(?:share|send|forward|issue|draft)\s*(?:it|this|quote|quotation|proposal)?[\.\!\,\s]*$", re.IGNORECASE),
+    re.compile(r"^(?:pls|plz|ols|please|kindly)?\s*(?:share|send|forward|issue|draft)\s*(?:it|this|that|quote|quotation|proposal)?[\.\!\,\s]*$", re.IGNORECASE),
     re.compile(r"^(?:for|to be)\s+(?:shared|sent|reviewed|approved)[\.\!\,\s]*$", re.IGNORECASE),
     re.compile(r"^(?:internal|internal use only|for internal circulation)[\.\!\,\s]*$", re.IGNORECASE),
 ]
@@ -215,3 +215,47 @@ def render_combined_note_section(
         t_item = etree.SubElement(r_item, f"{{{w_ns}}}t")
         t_item.text = f"{letter}. {c_note}"
         last_r = r_item
+
+
+def format_renewal_note_text(
+    proposal,
+    default_amount: float | str,
+    template_type: str = "locator",
+) -> str:
+    """Format the renewal note string (clause a.).
+    If multiple renewal items exist, generates a combined note:
+    e.g. 'Annual Subscription charges from Second year onwards will be AED330.00 (plus VAT) per vehicle per year, and Cloud Subscription renewal charges will be AED150.00 (plus VAT) per vehicle per year.'
+    If single or no renewal items, generates the standard single-clause text.
+    """
+    from .formatter import format_money
+
+    is_asateel = template_type.lower() == "asateel"
+
+    if proposal.renewal.items and len(proposal.renewal.items) > 1:
+        clauses = []
+        for idx, item in enumerate(proposal.renewal.items):
+            amt_str = format_money(item.amount)
+            if idx == 0:
+                if is_asateel:
+                    clause = f"ASATEEL Renewal charges from Second year onwards will be AED{amt_str} (plus VAT) per vehicle per year"
+                else:
+                    clause = f"Annual Subscription charges from Second year onwards will be AED{amt_str} (plus VAT) per vehicle per year"
+            else:
+                label = item.label.strip()
+                if item.product == "cloud_subscription" or "cloud" in label.lower():
+                    clause = f"Cloud Subscription renewal charges will be AED{amt_str} (plus VAT) per vehicle per year"
+                else:
+                    clause = f"{label.title()} renewal charges will be AED{amt_str} (plus VAT) per vehicle per year"
+            clauses.append(clause)
+
+        if len(clauses) == 2:
+            return f"{clauses[0]}, and {clauses[1]}."
+        else:
+            return f"{', '.join(clauses[:-1])}, and {clauses[-1]}."
+
+    ren_amt = proposal.renewal.amount if proposal.renewal.amount is not None else default_amount
+    ren_str = format_money(ren_amt) if isinstance(ren_amt, (int, float)) else str(ren_amt)
+    if is_asateel:
+        return f"ASATEEL Renewal charges from Second year onwards will be AED{ren_str} (plus VAT) per vehicle per year."
+    return f"Annual Subscription charges from Second year onwards will be AED{ren_str} (plus VAT) per vehicle per year."
+

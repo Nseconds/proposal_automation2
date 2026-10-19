@@ -371,10 +371,9 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
         p6 = p6_nodes[0]
         customer_notes = proposal.customer_facing_notes
         ren_val = int(renewal_amount) if int(renewal_amount) == renewal_amount else format_money(renewal_amount)
-        if customer_notes:
-            from ..note_filter import render_combined_note_section
-            ren_display = f"{ren_val}.00" if isinstance(ren_val, int) else str(ren_val)
-            renewal_text = f"Annual Subscription charges from Second year onwards will be AED{ren_display} (plus VAT) per vehicle per year."
+        if customer_notes or proposal.renewal.has_multiple:
+            from ..note_filter import render_combined_note_section, format_renewal_note_text
+            renewal_text = format_renewal_note_text(proposal, default_amount=renewal_amount, template_type="locator")
             render_combined_note_section(p6, renewal_text, customer_notes, w_ns=W_NS, ns=NS)
         else:
             runs6 = p6.xpath("./w:r", namespaces=NS)

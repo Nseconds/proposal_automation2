@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Iterable
 
 from .config import PRODUCTS
-from .models import CustomerInfo, ProposalData, QuotationItem, RenewalInfo
+from .models import CustomerInfo, ProposalData, QuotationItem, RenewalInfo, RenewalItem, RenewalAmbiguity
 from .reference_number import make_reference_number
 
 
@@ -104,6 +104,14 @@ for field_name, aliases in FIELD_ALIASES.items():
         LABEL_TO_FIELD[_normalize_label(alias)] = field_name
 
 
+METADATA_NON_PRICE_FIELDS: set[str] = {
+    "category", "customer_name", "region", "sales_person",
+    "lead_source", "implementation_type", "quantity",
+    "contact_name", "name", "contact_number", "contact_email",
+    "note", "proposal_date", "price",
+}
+
+
 ALL_PRODUCT_ALIASES: set[str] = set()
 for prod_id, info in PRODUCTS.items():
     ALL_PRODUCT_ALIASES.add(_normalize_label(prod_id))
@@ -174,6 +182,12 @@ def _find_field_split(line: str) -> tuple[str, str, str] | None:
     qty_ws_match = re.match(r"^(quantity|qty|vehicles)\s+(\d+.*)$", line.strip(), re.I)
     if qty_ws_match:
         cand_len = len(qty_ws_match.group(1))
+        return line[:cand_len], line[cand_len:].strip(), " "
+
+    # Single-word renewal label followed by 1+ space and number / value (e.g. "Renewal 330", "Renewel 320 AED")
+    ren_ws_match = re.match(r"^(renewal|renewel)\s+(\d+.*)$", line.strip(), re.I)
+    if ren_ws_match:
+        cand_len = len(ren_ws_match.group(1))
         return line[:cand_len], line[cand_len:].strip(), " "
 
     # 3. Product aliases followed by whitespace (or optional separator) and price/numeric expression
@@ -433,16 +447,18 @@ def _parse_price_lines(lines: Iterable[str], default_quantity: int) -> list[Quot
             description = f"{last_header}\n{description}"
             last_header = ""
 
+        has_explicit_qty = bool(re.search(r"[x×*]|\b(?:qty|nos?|units?|vehicles?)\b", value_text, re.I))
+
         if product_id == "hardware":
-            quantity = default_quantity
+            quantity = quantity if has_explicit_qty else default_quantity
         elif product_id in {"subscription", "pricing", "rental_subscription"}:
-            quantity = default_quantity
+            quantity = quantity if has_explicit_qty else default_quantity
             item_type = "subscription"
         elif product_id == "special_discount" or item_type == "discount":
             item_type = "discount"
-            if "x" not in value_text.lower() and "×" not in value_text and not re.search(r"\b(?:qty|nos?)\b", value_text, re.I):
+            if not has_explicit_qty:
                 quantity = 1
-        elif "x" not in value_text.lower() and "×" not in value_text:
+        elif not has_explicit_qty:
             quantity = default_quantity
 
         items.append(
@@ -497,6 +513,12 @@ def _parse_raw_blocks(text: str) -> tuple[dict[str, str], list[str]]:
                     price_lines.append(right.strip())
                 continue
 
+            if current_field == "renewal":
+                # While in renewal section, non-metadata lines (product lines, prices) stay in renewal
+                if recognized not in METADATA_NON_PRICE_FIELDS:
+                    field_blocks["renewal"].append(line)
+                    continue
+
             if recognized in {"hardware_price", "subscription_price"} or _is_product_line(left, right):
                 price_lines.append(line)
                 current_field = None
@@ -512,9 +534,8 @@ def _parse_raw_blocks(text: str) -> tuple[dict[str, str], list[str]]:
                 continue
 
         # Line does not contain a recognized label or split
-        if current_field == "renewal" and (not field_blocks.get("renewal") or not "".join(field_blocks["renewal"]).strip()):
+        if current_field == "renewal":
             field_blocks["renewal"].append(line)
-            current_field = None
             continue
 
         if _is_standalone_price_line(line):
@@ -535,10 +556,219 @@ def _parse_raw_blocks(text: str) -> tuple[dict[str, str], list[str]]:
 
     joined_fields: dict[str, str] = {}
     for k, v_lines in field_blocks.items():
-        joined_val = " ".join(v_lines)
-        joined_fields[k] = re.sub(r"\s+", " ", joined_val).strip()
+        if k in {"note", "renewal"}:
+            joined_fields[k] = "\n".join(v_lines).strip()
+        else:
+            joined_val = " ".join(v_lines)
+            joined_fields[k] = re.sub(r"\s+", " ", joined_val).strip()
 
     return joined_fields, price_lines
+
+
+class AmbiguousRenewalError(ValueError):
+    """Raised when an unlabelled renewal amount matches multiple quotation items or no items."""
+
+    def __init__(
+        self,
+        message: str,
+        amount: float | None = None,
+        raw_entry: str = "",
+        candidates: list[QuotationItem] | None = None,
+        partial_proposal: ProposalData | None = None,
+        ambiguities: list[RenewalAmbiguity] | None = None,
+    ):
+        super().__init__(message)
+        self.message = message
+        self.amount = amount
+        self.raw_entry = raw_entry
+        self.candidates = candidates or []
+        self.partial_proposal = partial_proposal
+        self.ambiguities = ambiguities or []
+
+
+def _parse_renewal_lines(
+    renewal_raw_lines: list[str],
+    items: list[QuotationItem],
+    renewal_mapping: dict[str | float, str] | None = None,
+) -> tuple[RenewalInfo, list[RenewalAmbiguity]]:
+    """Parse renewal lines supporting single, multiple explicit, and multiple implicit values safely.
+
+    Rules:
+    1. If no renewal lines are provided: return RenewalInfo(amount=None).
+    2. If a single renewal line is provided:
+       - Associate with primary subscription item (or set as primary renewal amount).
+       - Maintain 100% backwards compatibility with existing quotations.
+    3. If multiple renewal lines are provided:
+       - Explicitly labelled lines (e.g. 'Subs : 330 AED', 'Cloud : 150 AED'):
+         Associate each amount directly with its recognized product type.
+       - Unlabelled lines (e.g. '330 aed', '150 aed'):
+         If renewal_mapping is supplied, associate according to user-selected assignment.
+         Otherwise, match each unlabelled renewal amount against quotation items:
+         * If an amount matches multiple items (e.g. 150 AED matches both Cloud and Installation),
+           do NOT guess! Record ambiguity for user resolution or validation error.
+         * If an amount matches zero items, raise a clear ValueError.
+         * If each unlabelled amount uniquely matches exactly one distinct quotation item,
+           associate it unambiguously with that item.
+    """
+    clean_lines = [line.strip() for line in renewal_raw_lines if line and line.strip()]
+    if not clean_lines:
+        return RenewalInfo(amount=None, optional=False, items=[]), []
+
+    parsed_entries: list[tuple[str | None, float, bool, str]] = []
+
+    for line in clean_lines:
+        split_res = _find_field_split(line)
+        is_explicit = False
+        lbl: str | None = None
+        amt: float | None = None
+        opt = _is_optional(line)
+
+        if split_res is not None:
+            left, right, _ = split_res
+            norm_left = _normalize_label(left)
+            if norm_left not in {"renewal", "renewal pricing", "renewal price", "renewal fee", "renewal cost", "price"}:
+                lbl = left.strip()
+                amt, _ = _extract_price_and_quantity(right, 1)
+                opt = _is_optional(right)
+                is_explicit = True
+            else:
+                amt, _ = _extract_price_and_quantity(right, 1)
+                opt = _is_optional(right)
+
+        if not is_explicit:
+            amt, _ = _extract_price_and_quantity(line, 1)
+            if amt is None:
+                amt = _find_number(line)
+            opt = _is_optional(line)
+
+        if amt is None:
+            continue
+
+        parsed_entries.append((lbl, amt, opt, line))
+
+    if not parsed_entries:
+        return RenewalInfo(amount=None, optional=False, items=[]), []
+
+    # Single entry case: Backwards compatibility
+    if len(parsed_entries) == 1:
+        lbl, amt, opt, orig = parsed_entries[0]
+        if lbl:
+            prod_id, desc, item_type = _normalize_product(lbl)
+            item = RenewalItem(product=prod_id, label=lbl, amount=amt, optional=opt)
+        else:
+            primary_sub = next((i for i in items if i.item_type == "subscription"), None)
+            prod_id = primary_sub.product if primary_sub else "subscription"
+            label = "Subscription" if prod_id == "subscription" else prod_id.replace("_", " ").title()
+            item = RenewalItem(product=prod_id, label=label, amount=amt, optional=opt)
+        return RenewalInfo(amount=amt, optional=opt, items=[item]), []
+
+    # Multiple entries case:
+    renewal_items: list[RenewalItem] = []
+    unlabelled_entries: list[tuple[float, bool, str]] = []
+    ambiguities: list[RenewalAmbiguity] = []
+    used_item_indices: set[int] = set()
+
+    for lbl, amt, opt, orig in parsed_entries:
+        if lbl:
+            prod_id, desc, item_type = _normalize_product(lbl)
+            for idx, q_item in enumerate(items):
+                if idx not in used_item_indices and q_item.product == prod_id:
+                    used_item_indices.add(idx)
+                    break
+            renewal_items.append(RenewalItem(product=prod_id, label=lbl, amount=amt, optional=opt))
+        else:
+            unlabelled_entries.append((amt, opt, orig))
+
+    # Process unlabelled entries
+    for amt, opt, orig in unlabelled_entries:
+        # Check explicit renewal_mapping first if provided by UI / user assignment
+        mapped_target = None
+        if renewal_mapping:
+            for k, v in renewal_mapping.items():
+                k_str = str(k).strip().lower()
+                if (
+                    k_str == orig.lower().strip()
+                    or k_str == f"{amt:g}"
+                    or k_str == f"{amt:g} aed"
+                    or (int(amt) == amt and k_str == str(int(amt)))
+                ):
+                    mapped_target = str(v).strip()
+                    break
+
+        if mapped_target:
+            matched_cand = None
+            for idx, q_item in enumerate(items):
+                if idx not in used_item_indices:
+                    if (
+                        q_item.product.lower() == mapped_target.lower()
+                        or mapped_target.lower() in q_item.product.lower()
+                        or mapped_target.lower() in q_item.description.lower()
+                        or _normalize_product(mapped_target)[0] == q_item.product
+                    ):
+                        matched_cand = (idx, q_item)
+                        break
+            if matched_cand:
+                matched_idx, matched_item = matched_cand
+                used_item_indices.add(matched_idx)
+                label = matched_item.description.split("\n")[0].strip() or matched_item.product.replace("_", " ").title()
+                renewal_items.append(RenewalItem(product=matched_item.product, label=label, amount=amt, optional=opt))
+                continue
+
+        matching_candidates = [
+            (idx, item) for idx, item in enumerate(items)
+            if idx not in used_item_indices and abs(item.unit_price - amt) < 0.01
+        ]
+
+        if len(matching_candidates) == 0:
+            all_matching = [item for item in items if abs(item.unit_price - amt) < 0.01]
+            if len(all_matching) > 1:
+                amb = RenewalAmbiguity(
+                    raw_entry=orig,
+                    amount=amt,
+                    optional=opt,
+                    candidate_products=[item.product for item in all_matching],
+                    candidate_labels=[item.description.split("\n")[0].strip() or item.product for item in all_matching],
+                )
+                ambiguities.append(amb)
+                continue
+            raise ValueError(
+                f"Ambiguous renewal price: '{orig}'. No matching quotation item found with price {amt:g} AED. "
+                f"Please specify explicit charge labels under Renewal."
+            )
+
+        if len(matching_candidates) > 1:
+            amb = RenewalAmbiguity(
+                raw_entry=orig,
+                amount=amt,
+                optional=opt,
+                candidate_products=[item.product for _, item in matching_candidates],
+                candidate_labels=[item.description.split("\n")[0].strip() or item.product for _, item in matching_candidates],
+            )
+            ambiguities.append(amb)
+            continue
+
+        matched_idx, matched_item = matching_candidates[0]
+        used_item_indices.add(matched_idx)
+        label = matched_item.description.split("\n")[0].strip() or matched_item.product.replace("_", " ").title()
+        renewal_items.append(
+            RenewalItem(product=matched_item.product, label=label, amount=amt, optional=opt)
+        )
+
+    # Determine primary renewal amount
+    primary_item = next(
+        (ri for ri in renewal_items if ri.product in {"subscription", "rental_subscription", "asateel"}),
+        renewal_items[0] if renewal_items else None
+    )
+    primary_amount = primary_item.amount if primary_item else None
+    primary_opt = primary_item.optional if primary_item else False
+
+    renewal_info = RenewalInfo(
+        amount=primary_amount,
+        optional=primary_opt,
+        items=renewal_items,
+        ambiguities=ambiguities,
+    )
+    return renewal_info, ambiguities
 
 
 def _validate_field_boundaries(customer_name: str, contact_name: str, sales_person: str) -> None:
@@ -548,7 +778,11 @@ def _validate_field_boundaries(customer_name: str, contact_name: str, sales_pers
                 raise ValueError(f"Field boundary violation: customer_name contains '{label}{sep}'")
 
 
-def parse_quotation(text: str) -> ProposalData:
+def parse_quotation(
+    text: str,
+    renewal_mapping: dict[str | float, str] | None = None,
+    raise_on_ambiguity: bool = True,
+) -> ProposalData:
     if not text or not text.strip():
         raise ValueError("Quotation input is empty.")
 
@@ -565,7 +799,11 @@ def parse_quotation(text: str) -> ProposalData:
     raw_impl = fields.get("implementation_type", "")
     impl_lower = raw_impl.lower().strip() if raw_impl else ""
 
-    if impl_lower in {"locator", "space", "purchased", "standard", "standard locator"}:
+    if (
+        impl_lower in {"locator", "space", "purchased", "standard", "standard locator"}
+        or re.search(r"\blocator\b.*\bexisting\b|\bexisting\b.*\blocator\b", impl_lower)
+        or impl_lower in {"locator ( existing )", "locator (existing)", "locator existing", "existing"}
+    ):
         implementation_type = "locator"
     elif "migration" in impl_lower:
         implementation_type = raw_impl.strip()
@@ -661,24 +899,15 @@ def parse_quotation(text: str) -> ProposalData:
     items = _parse_price_lines(price_lines, quantity)
 
     # Extract renewal information
-    renewal_amount: float | None = None
-    renewal_optional = False
-
     renewal_str = fields.get("renewal", "")
-    if renewal_str:
-        num = _find_number(renewal_str)
-        if num is not None:
-            renewal_amount = num
-            renewal_optional = _is_optional(renewal_str)
-
-    if renewal_amount is None:
+    renewal_lines = [l.strip() for l in renewal_str.split("\n") if l.strip()]
+    if not renewal_lines:
         for line in price_lines:
             if "renewal" in line.lower():
-                num = _find_number(line)
-                if num is not None:
-                    renewal_amount = num
-                    renewal_optional = _is_optional(line)
-                    break
+                renewal_lines.append(line)
+                break
+
+    renewal_info, ambiguities = _parse_renewal_lines(renewal_lines, items, renewal_mapping=renewal_mapping)
 
     # Date handling
     proposal_date = fields.get("proposal_date", "")
@@ -709,13 +938,28 @@ def parse_quotation(text: str) -> ProposalData:
         lead_source=lead_source,
         quantity=quantity,
         items=items,
-        renewal=RenewalInfo(amount=renewal_amount, optional=renewal_optional),
+        renewal=renewal_info,
         note=note,
         reference_no=make_reference_number(customer_name, when=parsed_date),
         proposal_date=display_date,
+        renewal_ambiguities=ambiguities,
     )
 
     _enrich_subscription_description(proposal)
+
+    if ambiguities and raise_on_ambiguity:
+        first_amb = ambiguities[0]
+        names = [f"'{label}'" for label in first_amb.candidate_labels]
+        raise AmbiguousRenewalError(
+            f"Ambiguous renewal price: '{first_amb.raw_entry}'. It matches multiple quotation items ({', '.join(names)}). "
+            f"Please specify explicit charge labels under Renewal (e.g. 'Subs : {first_amb.amount:g} AED', 'Cloud : {first_amb.amount:g} AED').",
+            amount=first_amb.amount,
+            raw_entry=first_amb.raw_entry,
+            candidates=[item for item in items if item.product in first_amb.candidate_products],
+            partial_proposal=proposal,
+            ambiguities=ambiguities,
+        )
+
     return proposal
 
 

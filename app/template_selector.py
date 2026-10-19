@@ -14,9 +14,15 @@ def select_template(category: str, implementation_type: str) -> tuple[str, Path]
     implementation_n = normalize(implementation_type)
 
     # Alias mappings for template selection
+    locator_aliases = {
+        "locator", "space", "purchased", "standard", "standard locator",
+        "locator - migration", "locator migration", "migration",
+        "locator ( existing )", "locator (existing)", "locator existing",
+        "locator ( existing", "existing", "",
+    }
     if category_n in {"lite", "locator lite"}:
         category_n = "lite"
-        if implementation_n in {"locator", "space", "purchased", "standard", "standard locator", "locator - migration", "locator migration", "migration", ""}:
+        if implementation_n in locator_aliases:
             implementation_n = "locator"
     elif category_n in {"lite rental", "locator lite rental"}:
         category_n = "lite rental"
@@ -28,14 +34,14 @@ def select_template(category: str, implementation_type: str) -> tuple[str, Path]
             implementation_n = "rental"
         else:
             category_n = "pro"
-            if implementation_n in {"locator", "space", "purchased", "standard", "standard locator", ""}:
+            if implementation_n in locator_aliases:
                 implementation_n = "locator"
     elif category_n in {"pro ( rental )", "pro rental", "locator pro rental", "locator pro ( rental )"}:
         category_n = "pro"
         implementation_n = "rental"
     elif category_n in {"asateel"}:
         category_n = "asateel"
-        if implementation_n in {"asateel", "locator", "space", "purchased", "standard", "standard locator", ""}:
+        if implementation_n in locator_aliases or implementation_n == "asateel":
             implementation_n = "asateel"
 
     supported = {

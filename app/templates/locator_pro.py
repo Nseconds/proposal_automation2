@@ -435,9 +435,9 @@ def _update_document_xml(xml_bytes: bytes, proposal: ProposalData) -> bytes:
         if "Annual Subscription charges from Second year onwards" in p_text:
             customer_notes = proposal.customer_facing_notes
             ren_val = format_money(proposal.renewal.amount) if proposal.renewal.amount is not None else "360.00"
-            if customer_notes:
-                from ..note_filter import render_combined_note_section
-                renewal_text = f"Annual Subscription charges from Second year onwards will be AED{ren_val} (plus VAT) per vehicle per year."
+            if customer_notes or proposal.renewal.has_multiple:
+                from ..note_filter import render_combined_note_section, format_renewal_note_text
+                renewal_text = format_renewal_note_text(proposal, default_amount="360.00", template_type="locator")
                 render_combined_note_section(p, renewal_text, customer_notes, w_ns=W_NS, ns=NS)
             else:
                 runs = p.xpath("./w:r", namespaces=NS)

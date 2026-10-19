@@ -17,14 +17,47 @@ class QuotationItem(BaseModel):
     image: Optional[str] = None
 
 
+class RenewalItem(BaseModel):
+    product: str
+    label: str
+    amount: float
+    optional: bool = False
+
+
+class RenewalAmbiguity(BaseModel):
+    raw_entry: str
+    amount: float
+    optional: bool = False
+    candidate_products: List[str] = Field(default_factory=list)
+    candidate_labels: List[str] = Field(default_factory=list)
+
+
 class RenewalInfo(BaseModel):
     amount: Optional[float] = None
     optional: bool = False
+    items: List[RenewalItem] = Field(default_factory=list)
+    ambiguities: List[RenewalAmbiguity] = Field(default_factory=list)
+
+    @property
+    def has_multiple(self) -> bool:
+        return len(self.items) > 1
+
+    @property
+    def is_ambiguous(self) -> bool:
+        return len(self.ambiguities) > 0
+
+    @property
+    def total_amount(self) -> float:
+        if self.items:
+            return sum(item.amount for item in self.items if not item.optional)
+        return self.amount or 0.0
 
     def __eq__(self, other: object) -> bool:
         if isinstance(other, (int, float)):
             return self.amount == float(other)
         if isinstance(other, RenewalInfo):
+            if other.items:
+                return self.amount == other.amount and self.optional == other.optional and self.items == other.items
             return self.amount == other.amount and self.optional == other.optional
         return super().__eq__(other)
 
@@ -60,6 +93,11 @@ class ProposalData(BaseModel):
     note: str = ""
     reference_no: str = ""
     proposal_date: str = ""
+    renewal_ambiguities: List[RenewalAmbiguity] = Field(default_factory=list)
+
+    @property
+    def has_unresolved_renewal(self) -> bool:
+        return len(self.renewal_ambiguities) > 0 or self.renewal.is_ambiguous
 
     @property
     def reference_number(self) -> str:
