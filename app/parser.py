@@ -48,18 +48,20 @@ FIELD_ALIASES: dict[str, list[str]] = {
         "gps tracking device", "device charge", "device price", "hardware charge",
     ],
     "subscription_price": [
-        "subs", "sw", "subscription", "subscription price", "annual subscription",
-        "Subs", "SUBS", "Subs:", "Sw", "SW", "Subscription", "Subscription price",
-        "s/w", "sw price", "sub price", "subscription charge", "subscription charges",
+        "subs", "sub", "sw", "subscription", "subscription price", "annual subscription",
+        "Subs", "SUBS", "Subs:", "Sub", "SUB", "Sw", "SW", "Subscription", "Subscription price",
+        "s/w", "sw price", "sub price", "subs price", "subscription charge", "subscription charges",
         "annual subscription charge", "annual subscription charges", "software charge", "software charges",
+        "subs charge", "subs charges", "sub charge", "sub charges",
     ],
     "renewal": [
-        "renewal", "renewal fee", "renewal cost", "renewal price", "renewal pricing",
-        "Renewal", "Renewal pricing", "Renewal Pricing", "renewel", "renewel pricing",
+        "renewal", "renewal fee", "renewal cost", "renewal price", "renewal pricing", "renewal prices",
+        "Renewal", "Renewal pricing", "Renewal Pricing", "Renewal price", "Renewal Price",
+        "Renewal prices", "Renewal Prices", "renewel", "renewel pricing", "renewel price", "renewel prices",
     ],
     "contact_name": [
-        "contact name", "contact person", "attn", "attention",
-        "Contact Name", "Contact name", "contact preson", "contct name",
+        "contact name", "contact person", "contact", "attn", "attention",
+        "Contact Name", "Contact name", "Contact", "contact preson", "contct name",
     ],
     "name": [
         "name", "Name",
@@ -87,6 +89,7 @@ FIELD_ALIASES: dict[str, list[str]] = {
 
 
 SEPARATORS_PATTERN = re.compile(r"[:=–—\-]")
+CAMERA_CONFIG_PATTERN = re.compile(r"\(?\s*\b\d+\s*[\+\-]\s*\d+(?:\s*ch)?\b\s*\)?", re.IGNORECASE)
 
 
 def _normalize_label(text: str) -> str:
@@ -151,9 +154,18 @@ def _find_field_split(line: str) -> tuple[str, str, str] | None:
     # 1. Punctuation separators
     best_candidate: tuple[str, str, str] | None = None
     for match in SEPARATORS_PATTERN.finditer(line):
+        if match.group(0) == "-" and match.end() < len(line) and line[match.end()].isdigit():
+            continue
         candidate_left = line[:match.start()]
+        if any(sep in candidate_left for sep in [":", "=", "–", "—"]):
+            cand_norm = _normalize_label(candidate_left)
+            cand_no_cam = _normalize_label(CAMERA_CONFIG_PATTERN.sub("", candidate_left))
+            if cand_norm not in ALL_PRODUCT_ALIASES and cand_no_cam not in ALL_PRODUCT_ALIASES and _is_recognized_label(candidate_left) is None:
+                continue
         recognized = _is_recognized_label(candidate_left)
-        is_prod = _normalize_label(candidate_left) in ALL_PRODUCT_ALIASES
+        cand_norm = _normalize_label(candidate_left)
+        cand_no_cam = _normalize_label(CAMERA_CONFIG_PATTERN.sub("", candidate_left))
+        is_prod = cand_norm in ALL_PRODUCT_ALIASES or cand_no_cam in ALL_PRODUCT_ALIASES
         if recognized is not None or is_prod:
             if best_candidate is None or len(candidate_left.strip()) > len(best_candidate[0].strip()):
                 best_candidate = (candidate_left, line[match.end():], match.group(0))
@@ -265,10 +277,11 @@ def _is_product_line(left: str, right: str) -> bool:
 
 
 def _find_number(text: str) -> float | None:
-    mult_match = re.search(r"(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)", text, re.I)
+    cleaned = CAMERA_CONFIG_PATTERN.sub(" ", text)
+    mult_match = re.search(r"(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)", cleaned, re.I)
     if mult_match:
         return float(mult_match.group(1)) * float(mult_match.group(2))
-    match = re.search(r"[-+]?\d+(?:\.\d+)?", text.replace(",", ""))
+    match = re.search(r"[-+]?\d+(?:\.\d+)?", cleaned.replace(",", ""))
     return float(match.group(0)) if match else None
 
 
@@ -276,7 +289,8 @@ def _find_quantity(text: str, default: int) -> int:
     match = re.search(r"(?:x|×|\bqty\b|\bnos?\b)\s*:?\s*(\d+)", text, re.I)
     if match:
         return int(match.group(1))
-    match_num = _find_number(text)
+    text_no_cam = CAMERA_CONFIG_PATTERN.sub(" ", text)
+    match_num = _find_number(text_no_cam)
     if match_num is not None:
         return int(match_num)
     return default
@@ -316,6 +330,58 @@ def _normalize_product(raw_name: str) -> tuple[str, str, str]:
 
     if cleaned in {"asateel", "asateel hardware", "asateel hardware price", "asateel fee", "asateel pricing", "asateel price"}:
         return "asateel", "ASATEEL", "product"
+
+    # Canonical product aliases & spelling variations fallback
+    if cleaned in {
+        "instalation", "instalation and configuration", "instalation and configuration charges",
+        "install", "installation charge", "installation charges", "instalation charge", "instalation charges",
+        "installation fee", "instalation fee", "installation cost", "instalation cost",
+        "installation & configuration", "instalation & configuration",
+        "installation & configuration charges", "instalation & configuration charges",
+    }:
+        info = PRODUCTS.get("installation", {})
+        return "installation", info.get("description", "Installation and Configuration Charges"), info.get("item_type", "product")
+
+    # Memory card / data card normalization
+    if cleaned in {
+        "memeory card", "memeory_card", "memory card", "data card", "512 gb card", "512gb card",
+        "data card 512 gb", "data card 512gb", "512 gb data card", "512gb data card",
+        "data card 512 mb", "data card 512mb", "data storage card", "storage card", "sd card", "512 gb memory card",
+    } or "memeory" in cleaned:
+        info = PRODUCTS.get("data_card_512gb", {})
+        return "data_card_512gb", info.get("description", "Data Storage Card, 512 GB (Memory Card)"), info.get("item_type", "product")
+
+    # Dashcam normalization (matches any dashcam alias or dashcam with camera channel configuration)
+    norm_no_cam = _normalize_label(CAMERA_CONFIG_PATTERN.sub("", raw_name))
+    if "dashcam" in cleaned or "dash cam" in cleaned or norm_no_cam in {"dashcam", "dash cam"} or "dashcam" in norm_no_cam or "dash cam" in norm_no_cam:
+        info = PRODUCTS.get("dashcam", {})
+        return "dashcam", info.get("description", "Multi channel Dashcam with 1080 P Front and Cabin cameras with 512 GB memory (Capacity)"), info.get("item_type", "product")
+
+    if (
+        cleaned in {
+            "cloud", "cloud subscription", "cloud charge", "cloud charges", "cloud fee", "cloud cost",
+            "cloud price", "cloud renewal", "cloud renewals", "cloud platform", "cloud / platform",
+            "cloud/platform", "platform", "platform subscription", "platform charge", "platform charges",
+            "live streaming", "live stream", "live streaming platform", "live streaming (platform)",
+            "streaming", "streaming charge", "streaming charges", "cloud/platform streaming charge",
+            "cloud streaming charge", "cloud charges live streaming",
+            "yearly subscription for platform, cloud charges, live streaming (platform)",
+            "yearly subscription for platform", "platform, cloud charges, live streaming (platform)",
+        }
+        or "cloud" in cleaned.split()
+    ):
+        info = PRODUCTS.get("cloud_subscription", {})
+        return "cloud_subscription", info.get("description", "Yearly Subscription for platform, Cloud charges, live streaming (platform)"), info.get("item_type", "subscription")
+
+    if cleaned in {
+        "subs", "sub", "subscription", "annual subscription", "sw", "software", "s/w",
+        "subscription charge", "subscription charges", "annual subscription charge", "annual subscription charges",
+        "software charge", "software charges", "subs charge", "subs charges", "sub charge", "sub charges",
+        "subscription price", "subs price", "sub price",
+    }:
+        info = PRODUCTS.get("subscription", {})
+        return "subscription", info.get("description", "Annual Subscription – GPS Tracking Solution [LOCATOR Lite]"), info.get("item_type", "subscription")
+
     return cleaned.replace(" ", "_"), raw_name.strip(), "product"
 
 
@@ -334,21 +400,25 @@ def _extract_price_and_quantity(value_text: str, default_qty: int) -> tuple[floa
     if not cleaned_text:
         cleaned_text = value_text
 
+    text_for_num = CAMERA_CONFIG_PATTERN.sub(" ", cleaned_text).strip()
+    if not text_for_num:
+        text_for_num = cleaned_text
+
     # Check for annual rental expression like "( 37 x 12 = 444 AED per year)" or "37 x 12 = 444"
-    rental_annual_match = re.search(r"=\s*(\d+(?:\.\d+)?)\s*(?:aed|dhs|per\s+year)?", cleaned_text, re.I)
-    if rental_annual_match and ("month" in cleaned_text.lower() or "per year" in cleaned_text.lower()):
+    rental_annual_match = re.search(r"=\s*(\d+(?:\.\d+)?)\s*(?:aed|dhs|per\s+year)?", text_for_num, re.I)
+    if rental_annual_match and ("month" in text_for_num.lower() or "per year" in text_for_num.lower()):
         annual_price = float(rental_annual_match.group(1))
-        qty = _find_quantity(cleaned_text, default_qty)
+        qty = _find_quantity(text_for_num, default_qty)
         return annual_price, qty
 
     # Check for "37 x 12" or "37 * 12" without nos/qty units
-    mult_12_match = re.search(r"(\d+(?:\.\d+)?)\s*[x×*]\s*12\b", cleaned_text, re.I)
-    if mult_12_match and not re.search(r"\b(?:nos?|qty|vehicles?|units?)\b", cleaned_text, re.I):
+    mult_12_match = re.search(r"(\d+(?:\.\d+)?)\s*[x×*]\s*12\b", text_for_num, re.I)
+    if mult_12_match and not re.search(r"\b(?:nos?|qty|vehicles?|units?)\b", text_for_num, re.I):
         annual_price = float(mult_12_match.group(1)) * 12.0
         qty = default_qty
         return annual_price, qty
 
-    parts = re.split(r"\s*[x×*]\s*", cleaned_text, maxsplit=1)
+    parts = re.split(r"\s*[x×*]\s*", text_for_num, maxsplit=1)
     if len(parts) == 2:
         left, right = parts[0], parts[1]
         num_left = re.search(r"[-+]?\d+(?:\.\d+)?", left.replace(",", ""))
@@ -378,8 +448,8 @@ def _extract_price_and_quantity(value_text: str, default_qty: int) -> tuple[floa
                 else:
                     return val_right, int(val_left)
 
-    num = _find_number(cleaned_text)
-    qty = _find_quantity(cleaned_text, default_qty)
+    num = _find_number(text_for_num)
+    qty = _find_quantity(text_for_num, default_qty)
     return num, qty
 
 
@@ -419,7 +489,23 @@ def _parse_price_lines(lines: Iterable[str], default_quantity: int) -> list[Quot
             continue
 
         if not value_text:
+            last_header = name
             continue
+
+        # If previous line was a header (e.g. 'Dashcam:') and current line is a configuration or sub-item
+        if last_header:
+            norm_last = _normalize_label(last_header)
+            if norm_last in ALL_PRODUCT_ALIASES or CAMERA_CONFIG_PATTERN.search(name):
+                name = f"{last_header} {name}".strip()
+                last_header = ""
+
+        # If value_text contains a camera config spec followed by separator or space and price (e.g. "(1+1) : 780 AED")
+        cam_in_val = re.match(r"^(\(?\s*\d+\s*[\+\-]\s*\d+.*?\)?)\s*[:=–—\-]?\s*(.+)$", value_text)
+        if cam_in_val and _find_number(cam_in_val.group(2)) is not None:
+            spec = cam_in_val.group(1).strip()
+            rest_val = cam_in_val.group(2).strip()
+            name = f"{name} {spec}".strip()
+            value_text = rest_val
 
         # Skip metadata header lines that are not pricing items
         norm_left = _normalize_label(left)
@@ -586,31 +672,88 @@ class AmbiguousRenewalError(ValueError):
         self.ambiguities = ambiguities or []
 
 
+def _expand_renewal_lines(raw_lines: list[str]) -> list[str]:
+    """Expand renewal lines by stripping renewal headings, bullet points, and splitting compound expressions.
+
+    Supports single-line compound renewal expressions such as:
+      - 'Renewal prices: 300 AED and 150 AED' -> ['300 AED', '150 AED']
+      - 'Subs: 300 AED and Cloud: 150 AED' -> ['Subs: 300 AED', 'Cloud: 150 AED']
+      - 'Subs: 300 AED, Cloud: 150 AED' -> ['Subs: 300 AED', 'Cloud: 150 AED']
+    """
+    expanded: list[str] = []
+    for raw in raw_lines:
+        line = raw.strip()
+        if not line:
+            continue
+
+        # If line starts with a renewal label/heading (e.g. "Renewal: 300 AED and 150 AED", "Renewal prices: 300 AED and 150 AED")
+        split_res = _find_field_split(line)
+        if split_res is not None:
+            left, right, _ = split_res
+            if _normalize_label(left) in {
+                "renewal", "renewal pricing", "renewal price", "renewal prices",
+                "renewal fee", "renewal cost", "renewel", "renewel pricing", "renewel price", "renewel prices"
+            }:
+                line = right.strip()
+                if not line:
+                    continue
+
+        # Strip optional bullet points
+        clean = line.lstrip("-*• \t")
+        if not clean:
+            continue
+
+        # Split multiple renewal entries on the same line (e.g. "300 AED and 150 AED", "Subs: 300 AED and Cloud: 150 AED")
+        parts = re.split(r",\s*(?:and\s+)?|\s+(?:and|&)\s+", clean, flags=re.I)
+        parts_with_nums = [p.strip() for p in parts if p.strip() and re.search(r"\d", p)]
+        if len(parts_with_nums) >= 2 and len(parts_with_nums) == len([p for p in parts if p.strip()]):
+            for p in parts_with_nums:
+                expanded.append(p)
+        else:
+            expanded.append(clean)
+
+    return expanded
+
+
+NON_RENEWAL_PRODUCTS = {
+    "installation",
+    "hardware",
+    "dashcam",
+    "data_card_512gb",
+    "driver_id",
+    "immobilizer",
+    "can_adapter",
+    "special_discount",
+}
+
+
 def _parse_renewal_lines(
     renewal_raw_lines: list[str],
     items: list[QuotationItem],
     renewal_mapping: dict[str | float, str] | None = None,
+    category: str = "",
+    implementation_type: str = "",
 ) -> tuple[RenewalInfo, list[RenewalAmbiguity]]:
-    """Parse renewal lines supporting single, multiple explicit, and multiple implicit values safely.
+    """Parse renewal lines supporting single, multiple explicit, and business-rule unlabelled values safely.
 
-    Rules:
+    Business Rules:
     1. If no renewal lines are provided: return RenewalInfo(amount=None).
     2. If a single renewal line is provided:
        - Associate with primary subscription item (or set as primary renewal amount).
        - Maintain 100% backwards compatibility with existing quotations.
-    3. If multiple renewal lines are provided:
-       - Explicitly labelled lines (e.g. 'Subs : 330 AED', 'Cloud : 150 AED'):
-         Associate each amount directly with its recognized product type.
-       - Unlabelled lines (e.g. '330 aed', '150 aed'):
-         If renewal_mapping is supplied, associate according to user-selected assignment.
-         Otherwise, match each unlabelled renewal amount against quotation items:
-         * If an amount matches multiple items (e.g. 150 AED matches both Cloud and Installation),
-           do NOT guess! Record ambiguity for user resolution or validation error.
-         * If an amount matches zero items, raise a clear ValueError.
-         * If each unlabelled amount uniquely matches exactly one distinct quotation item,
-           associate it unambiguously with that item.
+    3. Explicit labels take precedence over default matching:
+       - 'Software : 330 AED' / 'Subs : 330 AED' -> subscription renewal
+       - 'Dashcam : 150 AED' / 'Cloud : 150 AED' -> dashcam renewal (cloud_subscription)
+    4. Non-renewal items (installation, hardware, accessories, discounts) must NEVER be matched
+       as renewal items merely because their unit price matches a renewal amount.
+    5. Common unlabelled input (e.g. '330 AED' and '150 AED'):
+       - When a dashcam is included in the quotation (has_dashcam is True), interpret the normal
+         subscription amount as LOCATOR software subscription renewal and the other as dashcam renewal.
+       - Does not hardcode universal prices; dynamically classifies based on product configuration and context.
+    6. If the quotation has no dashcam, multiple dashcam renewal candidates, conflicting labels, or an unfamiliar
+       renewal pattern, follow the existing validation mechanism and report a clear validation error.
     """
-    clean_lines = [line.strip() for line in renewal_raw_lines if line and line.strip()]
+    clean_lines = _expand_renewal_lines(renewal_raw_lines)
     if not clean_lines:
         return RenewalInfo(amount=None, optional=False, items=[]), []
 
@@ -626,8 +769,8 @@ def _parse_renewal_lines(
         if split_res is not None:
             left, right, _ = split_res
             norm_left = _normalize_label(left)
-            if norm_left not in {"renewal", "renewal pricing", "renewal price", "renewal fee", "renewal cost", "price"}:
-                lbl = left.strip()
+            if norm_left not in {"renewal", "renewal pricing", "renewal price", "renewal prices", "renewal fee", "renewal cost", "price"}:
+                lbl = left.strip().lstrip("-*• \t")
                 amt, _ = _extract_price_and_quantity(right, 1)
                 opt = _is_optional(right)
                 is_explicit = True
@@ -649,15 +792,50 @@ def _parse_renewal_lines(
     if not parsed_entries:
         return RenewalInfo(amount=None, optional=False, items=[]), []
 
+    # Identify quotation context
+    dashcam_items = [
+        i for i in items
+        if i.product in {"dashcam", "cloud_subscription"}
+        or "dashcam" in i.product.lower()
+        or "dashcam" in i.description.lower()
+        or "dash cam" in i.description.lower()
+    ]
+    cloud_items = [i for i in items if i.product == "cloud_subscription"]
+    has_dashcam = bool(
+        dashcam_items
+        or cloud_items
+        or any(d in category.lower() or d in implementation_type.lower() for d in ["dashcam", "dash cam"])
+    )
+
+    primary_sub = next(
+        (i for i in items if i.product in {"subscription", "rental_subscription", "asateel"} or (i.item_type == "subscription" and i.product != "cloud_subscription")),
+        None
+    )
+    cloud_item = cloud_items[0] if cloud_items else None
+
     # Single entry case: Backwards compatibility
     if len(parsed_entries) == 1:
         lbl, amt, opt, orig = parsed_entries[0]
         if lbl:
-            prod_id, desc, item_type = _normalize_product(lbl)
-            item = RenewalItem(product=prod_id, label=lbl, amount=amt, optional=opt)
+            norm_lbl = _normalize_label(lbl)
+            if norm_lbl in {
+                "dashcam", "dash cam", "dashcam renewal", "dash cam renewal",
+                "dashcam subs", "dashcam subscription", "dashcam streaming", "dash cam streaming"
+            }:
+                prod_id = "cloud_subscription"
+                clean_lbl = "Dashcam Renewal"
+            elif norm_lbl in {
+                "software", "software renewal", "locator software", "software subs", "software subscription"
+            }:
+                prod_id = "subscription"
+                clean_lbl = "Subscription"
+            else:
+                prod_id, desc, item_type = _normalize_product(lbl)
+                clean_lbl = lbl.strip()
+            item = RenewalItem(product=prod_id, label=clean_lbl, amount=amt, optional=opt)
         else:
-            primary_sub = next((i for i in items if i.item_type == "subscription"), None)
-            prod_id = primary_sub.product if primary_sub else "subscription"
+            primary_sub_item = next((i for i in items if i.item_type == "subscription"), None)
+            prod_id = primary_sub_item.product if primary_sub_item else "subscription"
             label = "Subscription" if prod_id == "subscription" else prod_id.replace("_", " ").title()
             item = RenewalItem(product=prod_id, label=label, amount=amt, optional=opt)
         return RenewalInfo(amount=amt, optional=opt, items=[item]), []
@@ -670,20 +848,44 @@ def _parse_renewal_lines(
 
     for lbl, amt, opt, orig in parsed_entries:
         if lbl:
-            prod_id, desc, item_type = _normalize_product(lbl)
+            norm_lbl = _normalize_label(lbl)
+            if norm_lbl in {
+                "dashcam", "dash cam", "dashcam renewal", "dash cam renewal",
+                "dashcam subs", "dashcam subscription", "dashcam streaming", "dash cam streaming"
+            }:
+                prod_id = "cloud_subscription"
+                clean_label = "Dashcam Renewal"
+            elif norm_lbl in {
+                "software", "software renewal", "locator software", "software subs", "software subscription"
+            }:
+                prod_id = "subscription"
+                clean_label = "Subscription"
+            else:
+                prod_id, desc, item_type = _normalize_product(lbl)
+                clean_label = lbl.strip()
+
+            # Match explicitly labelled renewal to corresponding quotation item using normalized product identity
             for idx, q_item in enumerate(items):
-                if idx not in used_item_indices and q_item.product == prod_id:
-                    used_item_indices.add(idx)
-                    break
-            renewal_items.append(RenewalItem(product=prod_id, label=lbl, amount=amt, optional=opt))
+                if idx not in used_item_indices and q_item.product not in NON_RENEWAL_PRODUCTS:
+                    q_prod, _, _ = _normalize_product(q_item.product)
+                    if (
+                        q_item.product == prod_id
+                        or q_prod == prod_id
+                        or prod_id in q_item.product
+                        or prod_id in _normalize_label(q_item.description)
+                    ):
+                        used_item_indices.add(idx)
+                        break
+
+            renewal_items.append(RenewalItem(product=prod_id, label=clean_label, amount=amt, optional=opt))
         else:
             unlabelled_entries.append((amt, opt, orig))
 
-    # Process unlabelled entries
-    for amt, opt, orig in unlabelled_entries:
-        # Check explicit renewal_mapping first if provided by UI / user assignment
-        mapped_target = None
-        if renewal_mapping:
+    # Process unlabelled entries with explicit renewal_mapping if supplied
+    if renewal_mapping and unlabelled_entries:
+        remaining_unlabelled = []
+        for amt, opt, orig in unlabelled_entries:
+            mapped_target = None
             for k, v in renewal_mapping.items():
                 k_str = str(k).strip().lower()
                 if (
@@ -695,32 +897,143 @@ def _parse_renewal_lines(
                     mapped_target = str(v).strip()
                     break
 
-        if mapped_target:
-            matched_cand = None
-            for idx, q_item in enumerate(items):
-                if idx not in used_item_indices:
-                    if (
-                        q_item.product.lower() == mapped_target.lower()
-                        or mapped_target.lower() in q_item.product.lower()
-                        or mapped_target.lower() in q_item.description.lower()
-                        or _normalize_product(mapped_target)[0] == q_item.product
-                    ):
-                        matched_cand = (idx, q_item)
-                        break
-            if matched_cand:
-                matched_idx, matched_item = matched_cand
-                used_item_indices.add(matched_idx)
-                label = matched_item.description.split("\n")[0].strip() or matched_item.product.replace("_", " ").title()
-                renewal_items.append(RenewalItem(product=matched_item.product, label=label, amount=amt, optional=opt))
-                continue
+            if mapped_target:
+                matched_cand = None
+                for idx, q_item in enumerate(items):
+                    if idx not in used_item_indices and q_item.product not in NON_RENEWAL_PRODUCTS:
+                        if (
+                            q_item.product.lower() == mapped_target.lower()
+                            or mapped_target.lower() in q_item.product.lower()
+                            or mapped_target.lower() in q_item.description.lower()
+                            or _normalize_product(mapped_target)[0] == q_item.product
+                        ):
+                            matched_cand = (idx, q_item)
+                            break
+                if matched_cand:
+                    matched_idx, matched_item = matched_cand
+                    used_item_indices.add(matched_idx)
+                    label = matched_item.description.split("\n")[0].strip() or matched_item.product.replace("_", " ").title()
+                    renewal_items.append(RenewalItem(product=matched_item.product, label=label, amount=amt, optional=opt))
+                    continue
+            remaining_unlabelled.append((amt, opt, orig))
+        unlabelled_entries = remaining_unlabelled
 
+    # If multiple dashcam renewal candidates exist in quotation, do not guess; require explicit labels
+    if len(cloud_items) > 1 and unlabelled_entries:
+        for amt, opt, orig in unlabelled_entries:
+            amb = RenewalAmbiguity(
+                raw_entry=orig,
+                amount=amt,
+                optional=opt,
+                candidate_products=[item.product for item in cloud_items],
+                candidate_labels=[item.description.split("\n")[0].strip() or item.product for item in cloud_items],
+            )
+            ambiguities.append(amb)
+        unlabelled_entries = []
+
+    # Business-rule-based renewal classification for dashcam quotations:
+    existing_products = {ri.product for ri in renewal_items}
+
+    # Scenario 1: Exactly 2 unlabelled renewal entries for quotation with dashcam
+    if (
+        has_dashcam
+        and len(cloud_items) <= 1
+        and len(unlabelled_entries) == 2
+        and "cloud_subscription" not in existing_products
+        and not (existing_products & {"subscription", "rental_subscription", "asateel"})
+    ):
+        e1 = unlabelled_entries[0]
+        e2 = unlabelled_entries[1]
+        amt1, opt1, orig1 = e1
+        amt2, opt2, orig2 = e2
+
+        # Associate software subscription vs dashcam renewal
+        if primary_sub and abs(primary_sub.unit_price - amt1) < 0.01 and (cloud_item is None or abs(cloud_item.unit_price - amt2) < 0.01):
+            sub_entry, dash_entry = e1, e2
+        elif primary_sub and abs(primary_sub.unit_price - amt2) < 0.01 and (cloud_item is None or abs(cloud_item.unit_price - amt1) < 0.01):
+            sub_entry, dash_entry = e2, e1
+        elif cloud_item and abs(cloud_item.unit_price - amt2) < 0.01:
+            sub_entry, dash_entry = e1, e2
+        elif cloud_item and abs(cloud_item.unit_price - amt1) < 0.01:
+            sub_entry, dash_entry = e2, e1
+        else:
+            # Domain convention: software subscription renewal is primary/higher, dashcam renewal is secondary/lower
+            if amt1 >= amt2:
+                sub_entry, dash_entry = e1, e2
+            else:
+                sub_entry, dash_entry = e2, e1
+
+        sub_amt, sub_opt, _ = sub_entry
+        dash_amt, dash_opt, _ = dash_entry
+
+        sub_prod = primary_sub.product if primary_sub else "subscription"
+        sub_label = primary_sub.description.split("\n")[0].strip() if primary_sub else "Subscription"
+        if primary_sub:
+            for idx, q in enumerate(items):
+                if q is primary_sub:
+                    used_item_indices.add(idx)
+                    break
+
+        cloud_prod = "cloud_subscription"
+        cloud_label = cloud_item.description.split("\n")[0].strip() if cloud_item else "Cloud Subscription"
+        if cloud_item:
+            for idx, q in enumerate(items):
+                if q is cloud_item:
+                    used_item_indices.add(idx)
+                    break
+
+        renewal_items.append(RenewalItem(product=sub_prod, label=sub_label, amount=sub_amt, optional=sub_opt))
+        renewal_items.append(RenewalItem(product=cloud_prod, label=cloud_label, amount=dash_amt, optional=dash_opt))
+        unlabelled_entries = []
+
+    # Scenario 2: Exactly 1 unlabelled renewal entry in dashcam quotation when other is already explicitly labelled
+    elif (
+        has_dashcam
+        and len(cloud_items) <= 1
+        and len(unlabelled_entries) == 1
+    ):
+        amt, opt, orig = unlabelled_entries[0]
+        has_sub = bool(existing_products & {"subscription", "rental_subscription", "asateel"})
+        has_cloud = "cloud_subscription" in existing_products
+
+        if has_sub and not has_cloud:
+            cloud_prod = "cloud_subscription"
+            cloud_label = cloud_item.description.split("\n")[0].strip() if cloud_item else "Cloud Subscription"
+            if cloud_item:
+                for idx, q in enumerate(items):
+                    if q is cloud_item:
+                        used_item_indices.add(idx)
+                        break
+            renewal_items.append(RenewalItem(product=cloud_prod, label=cloud_label, amount=amt, optional=opt))
+            unlabelled_entries = []
+        elif has_cloud and not has_sub:
+            sub_prod = primary_sub.product if primary_sub else "subscription"
+            sub_label = primary_sub.description.split("\n")[0].strip() if primary_sub else "Subscription"
+            if primary_sub:
+                for idx, q in enumerate(items):
+                    if q is primary_sub:
+                        used_item_indices.add(idx)
+                        break
+            renewal_items.append(RenewalItem(product=sub_prod, label=sub_label, amount=amt, optional=opt))
+            unlabelled_entries = []
+
+    # Scenario 3: Remaining unlabelled entries matched against valid renewable quotation items
+    for amt, opt, orig in unlabelled_entries:
         matching_candidates = [
             (idx, item) for idx, item in enumerate(items)
-            if idx not in used_item_indices and abs(item.unit_price - amt) < 0.01
+            if idx not in used_item_indices
+            and item.product not in NON_RENEWAL_PRODUCTS
+            and item.item_type != "discount"
+            and abs(item.unit_price - amt) < 0.01
         ]
 
         if len(matching_candidates) == 0:
-            all_matching = [item for item in items if abs(item.unit_price - amt) < 0.01]
+            all_matching = [
+                item for item in items
+                if item.product not in NON_RENEWAL_PRODUCTS
+                and item.item_type != "discount"
+                and abs(item.unit_price - amt) < 0.01
+            ]
             if len(all_matching) > 1:
                 amb = RenewalAmbiguity(
                     raw_entry=orig,
@@ -753,6 +1066,20 @@ def _parse_renewal_lines(
         renewal_items.append(
             RenewalItem(product=matched_item.product, label=label, amount=amt, optional=opt)
         )
+
+    # Check for conflicting renewal entries
+    seen_products: dict[str, float] = {}
+    for ri in renewal_items:
+        if ri.product in seen_products and abs(seen_products[ri.product] - ri.amount) > 0.01:
+            raise ValueError(
+                f"Conflicting renewal labels: multiple conflicting renewal amounts ({seen_products[ri.product]:g} AED, {ri.amount:g} AED) specified for '{ri.label}'."
+            )
+        seen_products[ri.product] = ri.amount
+
+    # Ensure primary subscription is first in renewal_items
+    renewal_items.sort(
+        key=lambda ri: 0 if ri.product in {"subscription", "rental_subscription", "asateel"} else 1
+    )
 
     # Determine primary renewal amount
     primary_item = next(
@@ -807,6 +1134,10 @@ def parse_quotation(
         implementation_type = "locator"
     elif "migration" in impl_lower:
         implementation_type = raw_impl.strip()
+    elif any(d in impl_lower for d in ["locator pro + dashcam", "locator pro dashcam", "pro + dashcam", "pro dashcam", "dashcam"]):
+        implementation_type = "locator"
+        if not category:
+            category = "LOCATOR Pro + DASHCAM"
     elif impl_lower in {"locator pro", "pro"}:
         implementation_type = "locator"
         if not category:
@@ -830,9 +1161,16 @@ def parse_quotation(
     else:
         implementation_type = raw_impl.strip() if raw_impl else ""
 
+    cat_lower = category.lower().strip() if category else ""
+    if any(d in cat_lower for d in ["dashcam", "dash cam"]):
+        category = "LOCATOR Pro + DASHCAM"
+        if not implementation_type or implementation_type in {"locator", "space", "purchased", "standard", "standard locator"}:
+            implementation_type = "locator"
+
     # Category Detection & Inference:
     # If explicit category is absent, check if implementation type is an unambiguous category indicator.
     # Supported unambiguous indicators:
+    # - "locator pro + dashcam" / "pro + dashcam" -> category "LOCATOR Pro + DASHCAM", implementation_type "locator"
     # - "locator pro" / "pro" -> category "pro", implementation_type "locator"
     # - "locator pro rental" / "pro rental" -> category "pro rental", implementation_type "rental"
     # - "locator lite rental" / "lite rental" -> category "lite rental", implementation_type "rental"
@@ -840,7 +1178,10 @@ def parse_quotation(
     # - "asateel" -> category "asateel", implementation_type "asateel"
     # Other implementation types (like "locator" or "rental" alone) are shared across categories and cannot infer category.
     if not category:
-        if impl_lower in {"locator pro", "pro"}:
+        if any(d in impl_lower for d in ["locator pro + dashcam", "locator pro dashcam", "pro + dashcam", "pro dashcam", "dashcam"]):
+            category = "LOCATOR Pro + DASHCAM"
+            implementation_type = "locator"
+        elif impl_lower in {"locator pro", "pro"}:
             category = "pro"
             implementation_type = "locator"
         elif impl_lower in {"locator pro rental", "pro rental", "pro ( rental )", "locator pro ( rental )"}:
@@ -890,9 +1231,13 @@ def parse_quotation(
     if not implementation_type:
         raise ValueError("Missing Implementation Type (e.g. Implementation Type: Space).")
 
-    quantity_value = _find_number(quantity_text)
-    quantity = int(quantity_value) if quantity_value is not None else 1
-    if quantity < 1:
+    if "quantity" in fields:
+        raw_qty = fields["quantity"].strip()
+        qty_num = _find_number(raw_qty)
+        if qty_num is None or qty_num < 1 or int(qty_num) != qty_num:
+            raise ValueError(f"Invalid quantity: '{raw_qty}'. Quantity must be a valid positive integer.")
+        quantity = int(qty_num)
+    else:
         quantity = 1
 
     # Extract price items
@@ -907,7 +1252,13 @@ def parse_quotation(
                 renewal_lines.append(line)
                 break
 
-    renewal_info, ambiguities = _parse_renewal_lines(renewal_lines, items, renewal_mapping=renewal_mapping)
+    renewal_info, ambiguities = _parse_renewal_lines(
+        renewal_lines,
+        items,
+        renewal_mapping=renewal_mapping,
+        category=category,
+        implementation_type=implementation_type,
+    )
 
     # Date handling
     proposal_date = fields.get("proposal_date", "")
@@ -950,9 +1301,21 @@ def parse_quotation(
     if ambiguities and raise_on_ambiguity:
         first_amb = ambiguities[0]
         names = [f"'{label}'" for label in first_amb.candidate_labels]
+        suggestions = []
+        for p in first_amb.candidate_products:
+            if p == "subscription":
+                suggestions.append(f"'Subs : {first_amb.amount:g} AED'")
+            elif p == "cloud_subscription":
+                suggestions.append(f"'Cloud : {first_amb.amount:g} AED'")
+            elif p == "installation":
+                suggestions.append(f"'Installation : {first_amb.amount:g} AED'")
+            else:
+                label_cand = p.replace("_", " ").title()
+                suggestions.append(f"'{label_cand} : {first_amb.amount:g} AED'")
+        sugg_str = ", ".join(suggestions) if suggestions else f"'Subs : {first_amb.amount:g} AED', 'Cloud : {first_amb.amount:g} AED'"
         raise AmbiguousRenewalError(
             f"Ambiguous renewal price: '{first_amb.raw_entry}'. It matches multiple quotation items ({', '.join(names)}). "
-            f"Please specify explicit charge labels under Renewal (e.g. 'Subs : {first_amb.amount:g} AED', 'Cloud : {first_amb.amount:g} AED').",
+            f"Please specify explicit charge labels under Renewal (e.g. {sugg_str}).",
             amount=first_amb.amount,
             raw_entry=first_amb.raw_entry,
             candidates=[item for item in items if item.product in first_amb.candidate_products],

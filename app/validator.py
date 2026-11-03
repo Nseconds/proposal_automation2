@@ -21,7 +21,7 @@ def validate_proposal(proposal: ProposalData, docx_path: Path | None = None) -> 
         amb_desc = ", ".join(f"'{a.raw_entry}'" for a in proposal.renewal_ambiguities) or "one or more renewal items"
         errors.append(
             f"Ambiguous renewal mapping unresolved for {amb_desc}. "
-            "Please assign the charge type in the review UI or specify explicit labels in the quotation text."
+            "Please specify explicit charge labels under Renewal in the quotation text (e.g. 'Subs : ...', 'Cloud : ...')."
         )
 
     if docx_path is not None and not docx_path.exists():

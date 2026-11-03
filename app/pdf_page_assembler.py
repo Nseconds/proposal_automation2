@@ -13,7 +13,7 @@ def _get_clean_clientele_asset(template_key: str = "LOCATOR Lite") -> Path:
     ref_rel = template_info.get("reference_pdf", "templates/reference/LOCATOR Lite - Copy (1).pdf")
     ref_pdf = ROOT / ref_rel
 
-    slug = template_key.lower().replace(" ", "_").replace("(", "").replace(")", "")
+    slug = re.sub(r"[^a-z0-9]+", "_", template_key.lower()).strip("_")
     clean_asset_path = ROOT / "assets" / "company" / f"our_clientele_clean_{slug}.pdf"
     if clean_asset_path.exists():
         return clean_asset_path
@@ -35,7 +35,7 @@ def _get_clean_clientele_asset(template_key: str = "LOCATOR Lite") -> Path:
     blocks = page.get_text("blocks")
     for b in blocks:
         text_content = b[4]
-        if any(kw in text_content for kw in ["CARA", "Ref No", "TC_", "STL_", "XHPM_", "TW_", "LOGI_"]):
+        if any(kw in text_content for kw in ["CARA", "Ref No", "TC_", "STL_", "XHPM_", "TW_", "LOGI_", "WL_"]):
             line_rect = pymupdf.Rect(b[:4])
             page.add_redact_annot(line_rect, text="", fill=None)
 

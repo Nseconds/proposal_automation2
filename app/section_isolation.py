@@ -43,13 +43,19 @@ def _build_sect_pr(top_margin: str, bottom_margin: str, template_sect_pr=None) -
     return sectPr
 
 
-def enforce_section_isolation(xml_bytes: bytes) -> bytes:
+def enforce_section_isolation(xml_bytes: bytes, template_key: str | None = None) -> bytes:
     """Inspects word/document.xml and enforces body page breaks and safe-area margins.
     
     STRICTLY EXCLUDES Page 1 (Cover Paragraph P#000 and Section 1 sectPr) from any mutation.
     """
     if not xml_bytes:
         return xml_bytes
+
+    is_dashcam = (
+        template_key in {"LOCATOR Lite + DASHCAM"}
+        or (b"riddashcamimg" in xml_bytes.lower() and b"locator lite" in xml_bytes.lower())
+        or (b"dashcam" in xml_bytes.lower() and b"locator lite" in xml_bytes.lower())
+    )
 
     root = etree.fromstring(xml_bytes)
     all_ps = root.xpath("//w:p", namespaces=NS)
@@ -123,7 +129,7 @@ def enforce_section_isolation(xml_bytes: bytes) -> bytes:
             text = "".join(curr.xpath(".//w:t/text()", namespaces=NS)).strip()
             drawings = curr.xpath(".//*[local-name()='drawing' or local-name()='shape']", namespaces=NS)
             prev_elem = curr.getprevious()
-            if not text and not drawings and curr.getparent() == body:
+            if not text and not drawings and not curr.xpath(".//w:sectPr", namespaces=NS) and curr.getparent() == body:
                 body.remove(curr)
                 curr = prev_elem
             else:
@@ -137,13 +143,34 @@ def enforce_section_isolation(xml_bytes: bytes) -> bytes:
             text = "".join(curr.xpath(".//w:t/text()", namespaces=NS)).strip()
             drawings = curr.xpath(".//*[local-name()='drawing' or local-name()='shape']", namespaces=NS)
             prev_elem = curr.getprevious()
-            if not text and not drawings and curr.getparent() == body:
+            if not text and not drawings and not curr.xpath(".//w:sectPr", namespaces=NS) and curr.getparent() == body:
                 body.remove(curr)
                 curr = prev_elem
             else:
                 break
 
-        # Create Section 2 ending immediately before Benefits (top=2960)
+        # For dashcam proposals, isolate Page 2 (Quotation table) with top=2520, bottom=360
+        # so Table 0 fits on Page 2 in the white content area below the curved blue header,
+        # while subsequent pages (Note, Specs, Terms) use safe body margins (top=2960).
+        if is_dashcam:
+            tables = root.xpath("//w:tbl", namespaces=NS)
+            if tables:
+                tbl = tables[0]
+                tbl_parent = tbl.getparent()
+                tbl_idx = tbl_parent.index(tbl)
+                next_sibling = tbl.getnext()
+                if next_sibling is not None and next_sibling.xpath("./w:pPr/w:sectPr", namespaces=NS):
+                    for pgMar in next_sibling.xpath("./w:pPr/w:sectPr/w:pgMar", namespaces=NS):
+                        pgMar.set(f"{{{W_NS}}}top", "2520")
+                        pgMar.set(f"{{{W_NS}}}bottom", "360")
+                else:
+                    sect_p = etree.Element(f"{{{W_NS}}}p")
+                    sect_pPr = etree.SubElement(sect_p, f"{{{W_NS}}}pPr")
+                    p2_sectPr = _build_sect_pr(top_margin="2520", bottom_margin="360", template_sect_pr=template_body_sect_pr)
+                    sect_pPr.append(p2_sectPr)
+                    tbl_parent.insert(tbl_idx + 1, sect_p)
+
+        # Create Section ending immediately before Benefits (top=2960, bottom=720)
         prev_benefits_p = benefits_p.getprevious()
         if prev_benefits_p is not None:
             pPr = prev_benefits_p.xpath("./w:pPr", namespaces=NS)
@@ -254,7 +281,7 @@ def enforce_section_isolation(xml_bytes: bytes) -> bytes:
                     prev_text = "".join(curr.xpath(".//w:t/text()", namespaces=NS)).strip()
                     prev_drawings = curr.xpath(".//*[local-name()='drawing' or local-name()='shape']", namespaces=NS)
                     prev_elem = curr.getprevious()
-                    if not prev_text and not prev_drawings and curr.getparent() == body:
+                    if not prev_text and not prev_drawings and not curr.xpath(".//w:sectPr", namespaces=NS) and curr.getparent() == body:
                         body.remove(curr)
                         curr = prev_elem
                     else:
@@ -329,7 +356,7 @@ def enforce_section_isolation(xml_bytes: bytes) -> bytes:
                 prev_text = "".join(curr.xpath(".//w:t/text()", namespaces=NS)).strip()
                 prev_drawings = curr.xpath(".//*[local-name()='drawing' or local-name()='shape']", namespaces=NS)
                 prev_elem = curr.getprevious()
-                if not prev_text and not prev_drawings and curr.getparent() == body:
+                if not prev_text and not prev_drawings and not curr.xpath(".//w:sectPr", namespaces=NS) and curr.getparent() == body:
                     body.remove(curr)
                     curr = prev_elem
                 else:

@@ -110,9 +110,14 @@ def _convert_with_word(docx_path: Path) -> Path | None:
         try:
             if document is not None:
                 document.Close(False)
+        except Exception:
+            pass
         finally:
             if word is not None:
-                word.Quit()
+                try:
+                    word.Quit()
+                except Exception:
+                    pass
             try:
                 import pythoncom  # type: ignore
                 pythoncom.CoUninitialize()

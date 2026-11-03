@@ -5,7 +5,7 @@
     "item_type": "product"
   },
   "subscription": {
-    "aliases": ["subs", "subscription", "annual subscription", "sw", "software", "s/w", "subscription charge", "subscription charges", "annual subscription charge", "annual subscription charges", "software charge", "software charges"],
+    "aliases": ["subs", "sub", "subscription", "annual subscription", "sw", "software", "s/w", "subscription charge", "subscription charges", "annual subscription charge", "annual subscription charges", "software charge", "software charges", "subs charge", "subs charges", "sub charge", "sub charges", "subscription price", "subs price", "sub price"],
     "description": "Annual Subscription – GPS Tracking Solution [LOCATOR Lite]",
     "item_type": "subscription"
   },
@@ -25,22 +25,22 @@
     "item_type": "discount"
   },
   "installation": {
-    "aliases": ["installation", "installation and configuration", "installation and configuration charges"],
+    "aliases": ["installation", "instalation", "install", "installation and configuration", "instalation and configuration", "installation and configuration charges", "instalation and configuration charges", "installation charge", "installation charges", "instalation charge", "instalation charges", "installation fee", "instalation fee", "installation cost", "instalation cost", "installation & configuration", "instalation & configuration", "installation & configuration charges", "instalation & configuration charges"],
     "description": "Installation and Configuration Charges",
     "item_type": "product"
   },
   "dashcam": {
-    "aliases": ["dash cam", "dashcam", "dash cam ( 1+1)", "dash cam (1+1)", "dashcam (1+1)", "dashcam ( 1+1)", "dash cam 1+1", "dash cam (1 1)"],
-    "description": "Dashcam with 1080 P Front and Cabin cameras with 512 GB memory (Capacity)",
+    "aliases": ["dash cam", "dashcam", "dash cam ( 1+1)", "dash cam (1+1)", "dashcam (1+1)", "dashcam ( 1+1)", "dash cam 1+1", "dash cam (1 1)", "multi channel dashcam", "multi channel dashcam with 1080 p front and cabin cameras with 512 gb memory (capacity)"],
+    "description": "Multi channel Dashcam with 1080 P Front and Cabin cameras with 512 GB memory (Capacity)",
     "item_type": "product"
   },
   "data_card_512gb": {
-    "aliases": ["data card 512 gb", "data card 512gb", "512 gb data card", "512gb data card", "data card", "data card 512 mb", "data card 512mb", "memory card"],
+    "aliases": ["data card 512 gb", "data card 512gb", "512 gb data card", "512gb data card", "data card", "data card 512 mb", "data card 512mb", "memory card", "memeory card", "512 gb card", "512gb card", "data storage card", "storage card", "sd card", "512 gb memory card"],
     "description": "Data Storage Card, 512 GB (Memory Card)",
     "item_type": "product"
   },
   "cloud_subscription": {
-    "aliases": ["cloud subscription", "cloud", "platform subscription"],
+    "aliases": ["cloud subscription", "cloud", "platform subscription", "cloud charge", "cloud charges", "cloud fee", "cloud cost", "cloud price", "cloud renewal", "cloud renewals", "cloud platform", "cloud / platform", "cloud/platform", "platform", "platform charge", "platform charges", "live streaming", "live stream", "live streaming platform", "live streaming (platform)", "streaming", "streaming charge", "streaming charges", "cloud/platform streaming charge", "cloud streaming charge", "cloud charges live streaming", "yearly subscription for platform, cloud charges, live streaming (platform)", "yearly subscription for platform", "platform, cloud charges, live streaming (platform)"],
     "description": "Yearly Subscription for platform, Cloud charges, live streaming (platform)",
     "item_type": "subscription",
     "optional_allowed": true

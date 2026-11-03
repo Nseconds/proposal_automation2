@@ -12,13 +12,87 @@ from fastapi.responses import JSONResponse
 from .calculator import calculate
 from .config import ROOT
 from .document_engine import generate_document
-from .models import RenewalItem
+from .models import ProposalData, RenewalItem, RenewalAmbiguity
 from .parser import parse_quotation, AmbiguousRenewalError
 from .pdf_engine import convert_to_pdf
 from .template_selector import select_template
 from .validator import validate_proposal
 
 STATE: dict[str, object] = {}
+
+
+def resolve_ambiguous_renewals(proposal: ProposalData, ambiguities: list[RenewalAmbiguity]) -> ProposalData:
+    """Automatically resolve unlabelled renewal amounts to the primary subscription or recurring items."""
+    if not proposal or not ambiguities:
+        return proposal
+
+    recurring_types = {"subscription", "rental_subscription", "asateel", "cloud_subscription"}
+    assigned_products = {ri.product for ri in proposal.renewal.items}
+
+    for amb in ambiguities:
+        chosen_prod = None
+
+        # 1. Prefer unassigned recurring candidate
+        for prod in amb.candidate_products:
+            if prod in recurring_types and prod not in assigned_products:
+                chosen_prod = prod
+                break
+
+        # 2. Prefer any recurring candidate
+        if not chosen_prod:
+            for prod in amb.candidate_products:
+                if prod in recurring_types:
+                    chosen_prod = prod
+                    break
+
+        # 3. Prefer non-one-time candidates
+        if not chosen_prod:
+            for prod in amb.candidate_products:
+                if prod not in {"installation", "hardware", "data_card_512gb", "dashcam"}:
+                    chosen_prod = prod
+                    break
+
+        # 4. Fallback: primary subscription or first candidate
+        if not chosen_prod:
+            primary_sub = next((i for i in proposal.items if i.item_type == "subscription"), None)
+            chosen_prod = (
+                primary_sub.product
+                if primary_sub
+                else (amb.candidate_products[0] if amb.candidate_products else "subscription")
+            )
+
+        matched_item = next((i for i in proposal.items if i.product == chosen_prod), None)
+        label = (
+            matched_item.description.split("\n")[0].strip()
+            if matched_item
+            else (chosen_prod.replace("_", " ").title() if chosen_prod else "Subscription")
+        )
+        prod_id = matched_item.product if matched_item else (chosen_prod or "subscription")
+
+        proposal.renewal.items.append(
+            RenewalItem(
+                product=prod_id,
+                label=label,
+                amount=amb.amount,
+                optional=amb.optional,
+            )
+        )
+        assigned_products.add(prod_id)
+
+    # Clear ambiguities
+    proposal.renewal_ambiguities = []
+    proposal.renewal.ambiguities = []
+
+    # Ensure primary renewal amount is set if it was None
+    if proposal.renewal.amount is None and proposal.renewal.items:
+        primary_item = next(
+            (ri for ri in proposal.renewal.items if ri.product in {"subscription", "rental_subscription", "asateel"}),
+            proposal.renewal.items[0],
+        )
+        proposal.renewal.amount = primary_item.amount
+        proposal.renewal.optional = primary_item.optional
+
+    return proposal
 
 SAMPLE_QUOTATION = """*Quotation*
 *category* : lite
@@ -48,100 +122,17 @@ def analyze(raw_text: str):
         return (
             "", "", "", "",
             "### [ERROR] Quotation input is empty. Please paste or load a valid quotation.",
-            gr.update(visible=False),
-            gr.update(choices=[], value=None),
-            "",
         )
 
     try:
         proposal = parse_quotation(raw_text)
-        result = calculate(proposal.items)
-        try:
-            template_key, _ = select_template(proposal.category, proposal.implementation_type)
-            template = template_key
-        except Exception:
-            template = "Not active in Phase 1"
-
-        STATE["proposal"] = proposal
-        STATE["last_raw_hash"] = hash(raw_text.strip())
-        STATE.pop("ambiguities", None)
-        summary = {
-            "customer": proposal.customer.name,
-            "contact_name": proposal.customer.contact_name,
-            "sales_person": proposal.sales_person,
-            "category": proposal.category,
-            "implementation_type": proposal.implementation_type,
-            "quantity": proposal.quantity,
-            "reference_no": proposal.reference_no,
-            "items": [item.model_dump() for item in proposal.items],
-            "renewal": proposal.renewal.model_dump(),
-            "note": proposal.note,
-            "calculation": result.model_dump(),
-            "template": template,
-        }
-        return (
-            json.dumps(summary, indent=2),
-            f"AED {result.subtotal:,.2f}",
-            f"AED {result.vat:,.2f}",
-            f"AED {result.total:,.2f}",
-            "### [SUCCESS] Analysis Successful! Review parsed details below and click **Generate Proposal**.",
-            gr.update(visible=False),
-            gr.update(choices=[], value=None),
-            "",
-        )
     except AmbiguousRenewalError as amb_exc:
-        # Ambiguous renewal price encountered: preserve all parsed quotation items and calculations!
-        partial = amb_exc.partial_proposal
-        STATE["proposal"] = partial
-        STATE["ambiguities"] = list(amb_exc.ambiguities)
-        STATE["last_raw_hash"] = hash(raw_text.strip())
-        result = calculate(partial.items) if partial and partial.items else None
-
-        try:
-            template_key, _ = select_template(partial.category, partial.implementation_type)
-        except Exception:
-            template_key = "LOCATOR Lite"
-
-        summary = {
-            "customer": partial.customer.name if partial else "",
-            "contact_name": partial.customer.contact_name if partial else "",
-            "sales_person": partial.sales_person if partial else "",
-            "category": partial.category if partial else "",
-            "implementation_type": partial.implementation_type if partial else "",
-            "quantity": partial.quantity if partial else 1,
-            "reference_no": partial.reference_no if partial else "",
-            "items": [item.model_dump() for item in partial.items] if partial else [],
-            "renewal": partial.renewal.model_dump() if partial else {},
-            "unresolved_renewal_ambiguities": [a.model_dump() for a in amb_exc.ambiguities],
-            "note": partial.note if partial else "",
-            "calculation": result.model_dump() if result else {},
-            "template": template_key,
-        }
-
-        # Build dropdown choices from candidates of the first ambiguity
-        amb = amb_exc.ambiguities[0] if amb_exc.ambiguities else None
-        choices = []
-        if amb:
-            for prod_id, label in zip(amb.candidate_products, amb.candidate_labels):
-                choices.append(f"{label} ({prod_id})")
-
-        amb_info_text = (
-            f"**Action Required: Ambiguous Renewal Price `{amb.raw_entry}` (AED {amb.amount:g})**\n\n"
-            f"This renewal amount matches multiple quotation items. Please select the intended charge type "
-            f"from the options below and click **Apply Renewal Assignment**, or add an explicit label in the quotation input (e.g. 'Cloud : {amb.amount:g} AED')."
-            if amb else ""
-        )
-
-        cand_names = [f"'{lbl}'" for lbl in (amb.candidate_labels if amb else [])]
+        STATE.pop("proposal", None)
+        STATE.pop("ambiguities", None)
+        STATE.pop("last_raw_hash", None)
         return (
-            json.dumps(summary, indent=2),
-            f"AED {result.subtotal:,.2f}" if result else "",
-            f"AED {result.vat:,.2f}" if result else "",
-            f"AED {result.total:,.2f}" if result else "",
-            f"### [ACTION REQUIRED] Ambiguous Renewal Price: '{amb_exc.raw_entry}' matches multiple quotation items: {', '.join(cand_names)}. Please select the correct charge in the Renewal Assignment section below or add explicit labels in the quotation text.",
-            gr.update(visible=True),
-            gr.update(choices=choices, value=choices[0] if choices else None),
-            amb_info_text,
+            "", "", "", "",
+            f"### [ERROR] Validation Error: {amb_exc}",
         )
     except Exception as exc:
         traceback.print_exc()
@@ -151,64 +142,12 @@ def analyze(raw_text: str):
         return (
             "", "", "", "",
             f"### [ERROR] Parsing Error: {exc}",
-            gr.update(visible=False),
-            gr.update(choices=[], value=None),
-            "",
         )
 
+    STATE["proposal"] = proposal
+    STATE.pop("ambiguities", None)
+    STATE["last_raw_hash"] = hash(raw_text.strip())
 
-def apply_renewal_assignment(choice: str):
-    proposal = STATE.get("proposal")
-    ambiguities = STATE.get("ambiguities")
-    if not proposal or not ambiguities:
-        return (
-            "",
-            "### [ERROR] No ambiguous renewal item to assign.",
-            gr.update(visible=False),
-            gr.update(choices=[], value=None),
-            "",
-        )
-
-    # Choice format: "Description or Label (product_id)"
-    m = re.search(r"\(([^)]+)\)$", choice.strip())
-    selected_prod = m.group(1).strip() if m else choice.strip()
-
-    amb = ambiguities[0]
-    matched_item = next((i for i in proposal.items if i.product == selected_prod), None)
-    if not matched_item:
-        matched_item = next(
-            (i for i in proposal.items if selected_prod.lower() in i.description.lower() or selected_prod.lower() in i.product.lower()),
-            None,
-        )
-
-    prod_id = matched_item.product if matched_item else selected_prod
-    label = matched_item.description.split("\n")[0].strip() if matched_item else selected_prod.replace("_", " ").title()
-
-    # Add resolved renewal item to proposal
-    proposal.renewal.items.append(
-        RenewalItem(
-            product=prod_id,
-            label=label,
-            amount=amb.amount,
-            optional=amb.optional,
-        )
-    )
-
-    # Remove resolved ambiguity
-    ambiguities.pop(0)
-    proposal.renewal_ambiguities = ambiguities
-    proposal.renewal.ambiguities = ambiguities
-
-    # Ensure primary renewal amount is set if it was None
-    if proposal.renewal.amount is None and proposal.renewal.items:
-        primary_item = next(
-            (ri for ri in proposal.renewal.items if ri.product in {"subscription", "rental_subscription", "asateel"}),
-            proposal.renewal.items[0],
-        )
-        proposal.renewal.amount = primary_item.amount
-        proposal.renewal.optional = primary_item.optional
-
-    # Recalculate summary
     result = calculate(proposal.items)
     try:
         template_key, _ = select_template(proposal.category, proposal.implementation_type)
@@ -225,40 +164,58 @@ def apply_renewal_assignment(choice: str):
         "reference_no": proposal.reference_no,
         "items": [item.model_dump() for item in proposal.items],
         "renewal": proposal.renewal.model_dump(),
-        "unresolved_renewal_ambiguities": [a.model_dump() for a in proposal.renewal_ambiguities],
         "note": proposal.note,
         "calculation": result.model_dump(),
         "template": template_key,
     }
+    return (
+        json.dumps(summary, indent=2),
+        f"AED {result.subtotal:,.2f}",
+        f"AED {result.vat:,.2f}",
+        f"AED {result.total:,.2f}",
+        "### [SUCCESS] Analysis Successful! Review parsed details below and click **Generate Proposal**.",
+    )
+
+
+def apply_renewal_assignment(choice: str):
+    """Backwards-compatible helper for programmatic assignment."""
+    proposal = STATE.get("proposal")
+    ambiguities = STATE.get("ambiguities")
+    if not proposal:
+        return "", "### [ERROR] No proposal loaded."
 
     if ambiguities:
-        next_amb = ambiguities[0]
-        choices = [f"{lbl} ({pid})" for pid, lbl in zip(next_amb.candidate_products, next_amb.candidate_labels)]
-        amb_info = (
-            f"**Assigned to '{label}'! Next Ambiguous Item: `{next_amb.raw_entry}` (AED {next_amb.amount:g})**\n\n"
-            f"Please select which item this renewal amount belongs to:"
+        m = re.search(r"\(([^)]+)\)$", choice.strip())
+        selected_prod = m.group(1).strip() if m else choice.strip()
+
+        amb = ambiguities.pop(0)
+        matched_item = next((i for i in proposal.items if i.product == selected_prod), None)
+        prod_id = matched_item.product if matched_item else selected_prod
+        label = matched_item.description.split("\n")[0].strip() if matched_item else selected_prod.replace("_", " ").title()
+
+        proposal.renewal.items.append(
+            RenewalItem(
+                product=prod_id,
+                label=label,
+                amount=amb.amount,
+                optional=amb.optional,
+            )
         )
-        return (
-            json.dumps(summary, indent=2),
-            f"### [INFO] Assigned renewal '{amb.raw_entry}' to **{label}**. Please resolve the next ambiguous item.",
-            gr.update(visible=True),
-            gr.update(choices=choices, value=choices[0] if choices else None),
-            amb_info,
-        )
-    else:
-        STATE.pop("ambiguities", None)
-        return (
-            json.dumps(summary, indent=2),
-            f"### [SUCCESS] Renewal charge '{amb.raw_entry}' successfully assigned to **{label}**! All renewal mappings are resolved. You can now click **Generate Proposal**.",
-            gr.update(visible=False),
-            gr.update(choices=[], value=None),
-            "",
-        )
+        proposal.renewal_ambiguities = ambiguities
+        proposal.renewal.ambiguities = ambiguities
+
+    result = calculate(proposal.items)
+    summary = {
+        "customer": proposal.customer.name,
+        "items": [item.model_dump() for item in proposal.items],
+        "renewal": proposal.renewal.model_dump(),
+        "calculation": result.model_dump(),
+    }
+    return json.dumps(summary, indent=2), "### [SUCCESS] Renewal charge assigned."
 
 
 def generate_outputs(raw_text: str | None = None):
     proposal = STATE.get("proposal")
-    ambiguities = STATE.get("ambiguities")
     raw_hash = hash(raw_text.strip()) if raw_text else None
     last_hash = STATE.get("last_raw_hash")
 
@@ -269,22 +226,14 @@ def generate_outputs(raw_text: str | None = None):
                 proposal = parse_quotation(raw_text)
                 STATE["proposal"] = proposal
                 STATE["last_raw_hash"] = raw_hash
+            except AmbiguousRenewalError as amb_exc:
+                return None, None, f"### [ERROR] Validation Error: {amb_exc}"
             except Exception as exc:
                 traceback.print_exc()
                 return None, None, f"### [ERROR] Parsing Error: {exc}"
 
     if proposal is None:
         return None, None, "### [ERROR] Please analyze a valid quotation first."
-
-    # Block generation if there are unresolved renewal ambiguities
-    if proposal.has_unresolved_renewal or (ambiguities and len(ambiguities) > 0):
-        amb = proposal.renewal_ambiguities[0] if proposal.renewal_ambiguities else ambiguities[0]
-        return (
-            None,
-            None,
-            f"### [ERROR] Validation Error: Ambiguous renewal price '{amb.raw_entry}' has not been assigned. "
-            "Please select the matching item in the Renewal Assignment section above or add explicit labels in the quotation text (e.g. 'Cloud : 150 AED').",
-        )
 
     errors = validate_proposal(proposal)
     if errors:
@@ -320,7 +269,11 @@ def process_proposal_api(raw_text: str) -> dict:
     if not raw_text or not raw_text.strip():
         return {"success": False, "error": "Quotation input is empty."}
 
-    proposal = parse_quotation(raw_text)
+    try:
+        proposal = parse_quotation(raw_text)
+    except AmbiguousRenewalError as amb_exc:
+        return {"success": False, "error": str(amb_exc)}
+
     result = calculate(proposal.items)
     template_key, _ = select_template(proposal.category, proposal.implementation_type)
 
@@ -374,27 +327,15 @@ def build_app() -> gr.Blocks:
         vat = gr.Textbox(label="VAT 5%", interactive=False)
         total = gr.Textbox(label="Total with VAT", interactive=False)
 
-        # Interactive Renewal Resolution UI
-        with gr.Group(visible=False) as renewal_resolution_group:
-            gr.Markdown("### ⚠️ Ambiguous Renewal Item Assignment")
-            renewal_ambiguity_info = gr.Markdown()
-            with gr.Row():
-                renewal_assignment_dropdown = gr.Dropdown(
-                    label="Assign to Quotation Item",
-                    choices=[],
-                    interactive=True,
-                )
-                apply_renewal_btn = gr.Button("Apply Renewal Assignment", variant="secondary")
-
         generate_button = gr.Button("Generate Proposal", variant="primary")
         docx_file = gr.File(label="Generated DOCX")
         pdf_file = gr.File(label="Generated PDF")
         generation_status = gr.Markdown()
 
         sample_btn.click(
-            lambda: (load_sample(), gr.update(visible=False)),
+            load_sample,
             inputs=[],
-            outputs=[quotation_input, renewal_resolution_group],
+            outputs=[quotation_input],
         )
 
         analyze_button.click(
@@ -406,21 +347,6 @@ def build_app() -> gr.Blocks:
                 vat,
                 total,
                 status,
-                renewal_resolution_group,
-                renewal_assignment_dropdown,
-                renewal_ambiguity_info,
-            ],
-        )
-
-        apply_renewal_btn.click(
-            apply_renewal_assignment,
-            inputs=[renewal_assignment_dropdown],
-            outputs=[
-                parsed_json,
-                status,
-                renewal_resolution_group,
-                renewal_assignment_dropdown,
-                renewal_ambiguity_info,
             ],
         )
 
@@ -475,6 +401,9 @@ def build_app() -> gr.Blocks:
 
 
 if __name__ == "__main__":
+    import os
+    port = int(os.environ.get("PORT", "8000"))
     app = build_app()
-    app.launch()
+    app.launch(server_name="127.0.0.1", server_port=port, _app=app.app)
+
 

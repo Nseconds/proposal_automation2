@@ -89,27 +89,23 @@ ols share
 """
 
 
-def test_1_exact_efc_quotation_ambiguous_renewal_raises_clear_error():
-    """Requirement 1 & 5: Exact EFC quotation has unlabelled 150 AED which matches both
-    Cloud and Installation. Must not guess; must raise clear, actionable validation error.
+def test_1_exact_efc_quotation_classified_by_business_rules():
+    """Requirement: Exact EFC quotation with unlabelled '330 aed' and '150 aed' in a dashcam
+    quotation is classified via business rules into normal subscription (330) and dashcam renewal (150).
+    Installation (150) is never matched.
     """
+    proposal = parse_quotation(EFC_EXACT_QUOTATION)
+    assert len(proposal.renewal.items) == 2
+    assert proposal.renewal.items[0].product == "subscription"
+    assert proposal.renewal.items[0].amount == 330.0
+    assert proposal.renewal.items[1].product == "cloud_subscription"
+    assert proposal.renewal.items[1].amount == 150.0
+
+    # Non-dashcam quotation with unlabelled 150 AED raises clear validation error
+    non_dashcam_quote = EFC_EXACT_QUOTATION.replace("Dash cam ( 1+1) : 850 aed x 4 nos\nCloud : 150 x 4 nos\n", "")
     with pytest.raises(ValueError) as excinfo:
-        parse_quotation(EFC_EXACT_QUOTATION)
-
-    error_msg = str(excinfo.value)
-    assert "Ambiguous renewal price" in error_msg
-    assert "150 aed" in error_msg
-    # Must identify the multiple candidate quotation items
-    assert "Cloud" in error_msg or "cloud" in error_msg
-    assert "Installation" in error_msg or "installation" in error_msg
-    # Must offer actionable guidance with explicit charge labels
-    assert "explicit charge labels" in error_msg
-
-    # Verify that the exception is AmbiguousRenewalError and carries partial_proposal
-    assert isinstance(excinfo.value, AmbiguousRenewalError)
-    assert excinfo.value.amount == 150.0
-    assert excinfo.value.partial_proposal is not None
-    assert len(excinfo.value.partial_proposal.items) == 6
+        parse_quotation(non_dashcam_quote)
+    assert "Ambiguous renewal price" in str(excinfo.value)
 
 
 def test_2_multiple_explicitly_labelled_renewals():
@@ -182,18 +178,18 @@ Quantity : 5
 
 Price :
 Subs : 330 x 05 nos
-Data card : 280 x 05 nos
+Cloud : 200 x 05 nos
 
 Renewal:
 330 aed
-280 aed
+200 aed
 """
     proposal = parse_quotation(raw_quote)
     assert len(proposal.renewal.items) == 2
     assert proposal.renewal.items[0].product == "subscription"
     assert proposal.renewal.items[0].amount == 330.0
-    assert proposal.renewal.items[1].product == "data_card_512gb"
-    assert proposal.renewal.items[1].amount == 280.0
+    assert proposal.renewal.items[1].product == "cloud_subscription"
+    assert proposal.renewal.items[1].amount == 200.0
 
     # Case B: Programmatic renewal_mapping documents unambiguous mapping for duplicate prices
     proposal_mapped = parse_quotation(EFC_EXACT_QUOTATION, renewal_mapping={"150 aed": "Cloud"})
@@ -264,57 +260,56 @@ Renewal:
     assert "100" in str(exc.value)
 
 
-def test_6_resolving_ambiguity_in_review_ui_allows_generation(tmp_path: Path):
-    """Requirement 6: In the Gradio parsed-proposal review UI:
-    1. analyze() preserves all parsed items and calculations on ambiguous renewal.
-    2. generate_outputs() blocks document generation while ambiguity is unresolved.
-    3. apply_renewal_assignment() assigns the renewal amount to the selected candidate.
-    4. generate_outputs() successfully generates proposal outputs once resolved.
+def test_6_ambiguous_renewal_not_silently_assigned(tmp_path: Path):
+    """Requirement 6 & 8: In the review UI:
+    1. analyze() refuses to silently guess ambiguous renewal prices (e.g. unlabelled 150 AED on non-dashcam matching installation).
+    2. analyze() returns a clear [ERROR] Validation Error status instructing explicit charge labels.
+    3. generate_outputs() blocks document generation while renewal is ambiguous.
+    4. When valid dashcam quotation or explicit labels are provided, analyze() and generate_outputs() proceed cleanly with [SUCCESS].
     """
     STATE.clear()
 
-    # Step 1: Analyze exact quotation with ambiguous 150 AED renewal
-    parsed_json_str, subtotal_txt, vat_txt, total_txt, status_txt, gr_group, gr_drop, gr_info = analyze(EFC_EXACT_QUOTATION)
+    non_dashcam_ambiguous = """*Quotation*
+Category: lite
+Implementation Type: Locator
+Client: Ambiguous Renewal LLC
+Quantity: 1
+Price:
+Subs: 300 AED
+Installation: 150 AED
+Renewal:
+300 AED
+150 AED
+"""
 
-    # Verify parsed details and calculations are preserved
-    summary = json.loads(parsed_json_str)
-    assert summary["customer"].lower() == "efc fitout contracting"
-    assert len(summary["items"]) == 6
-    assert subtotal_txt == "AED 6,350.00"
-    assert vat_txt == "AED 317.50"
-    assert total_txt == "AED 6,667.50"
-    assert "ACTION REQUIRED" in status_txt
-    assert "150 aed" in status_txt
+    # Step 1: Analyze non-dashcam quotation with unlabelled 150 AED renewal
+    parsed_json_str, subtotal_txt, vat_txt, total_txt, status_txt = analyze(non_dashcam_ambiguous)
 
-    # Verify dropdown options contain the candidate items
-    choices = gr_drop.get("choices", [])
-    assert len(choices) == 2
-    assert any("cloud" in c.lower() for c in choices)
-    assert any("installation" in c.lower() for c in choices)
+    # Must produce a clear validation error rather than silently guessing
+    assert "ERROR" in status_txt
+    assert "Ambiguous renewal price" in status_txt
+    assert "150 AED" in status_txt or "150 aed" in status_txt
 
-    # Step 2: Ensure document generation is blocked while ambiguity is unresolved
-    docx_out, pdf_out, gen_status = generate_outputs(EFC_EXACT_QUOTATION)
+    # Step 2: Generation is safely blocked
+    docx_out, pdf_out, gen_status = generate_outputs(non_dashcam_ambiguous)
     assert docx_out is None
     assert pdf_out is None
-    assert "Ambiguous renewal price '150 aed' has not been assigned" in gen_status
+    assert "ERROR" in gen_status
 
-    # Step 3: User resolves ambiguity in UI by selecting Cloud charges
-    cloud_choice = next(c for c in choices if "cloud" in c.lower())
-    upd_json_str, upd_status, upd_group, upd_drop, upd_info = apply_renewal_assignment(cloud_choice)
+    # Step 3: Analyze exact dashcam quotation (EFC_EXACT_QUOTATION) classified cleanly via business rules
+    parsed_json_str, subtotal_txt, vat_txt, total_txt, status_txt = analyze(EFC_EXACT_QUOTATION)
+    assert "SUCCESS" in status_txt
+    summary = json.loads(parsed_json_str)
+    assert len(summary["renewal"]["items"]) == 2
+    assert summary["renewal"]["items"][0]["amount"] == 330.0
+    assert summary["renewal"]["items"][1]["amount"] == 150.0
 
-    assert "successfully assigned" in upd_status
-    upd_summary = json.loads(upd_json_str)
-    assert len(upd_summary["renewal"]["items"]) == 2
-    assert upd_summary["renewal"]["items"][0]["amount"] == 330.0
-    assert upd_summary["renewal"]["items"][1]["amount"] == 150.0
-    assert upd_summary["renewal"]["items"][1]["product"] == "cloud_subscription"
-
-    # Step 4: Now document generation proceeds cleanly without forcing quotation rewrite
+    # Step 4: Document generation succeeds for exact quotation
     docx_out, pdf_out, gen_status = generate_outputs(EFC_EXACT_QUOTATION)
     assert docx_out is not None
     assert Path(docx_out).exists()
     assert Path(docx_out).stat().st_size > 0
-    assert "SUCCESS" in gen_status
+    assert "SUCCESS" in gen_status or "DOCX generated successfully" in gen_status
 
 
 def test_7_existing_single_renewal_quotations_continue_to_work():

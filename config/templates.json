@@ -18,5 +18,9 @@
   "ASATEEL": {
     "docx": "templates/masters/ASATEEL (1) _edited.docx",
     "reference_pdf": "templates/reference/ASATEEL (1) _edited.pdf"
+  },
+  "LOCATOR Pro + DASHCAM": {
+    "docx": "templates/masters/LOCATOR Pro + DASHCAM.docx",
+    "reference_pdf": "templates/reference/LOCATOR Pro + DASHCAM (1).pdf"
   }
 }

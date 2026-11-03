@@ -242,7 +242,7 @@ def format_renewal_note_text(
                     clause = f"Annual Subscription charges from Second year onwards will be AED{amt_str} (plus VAT) per vehicle per year"
             else:
                 label = item.label.strip()
-                if item.product == "cloud_subscription" or "cloud" in label.lower():
+                if item.product in {"cloud_subscription", "dashcam"} or any(k in label.lower() for k in ["cloud", "dashcam", "dash cam", "streaming"]):
                     clause = f"Cloud Subscription renewal charges will be AED{amt_str} (plus VAT) per vehicle per year"
                 else:
                     clause = f"{label.title()} renewal charges will be AED{amt_str} (plus VAT) per vehicle per year"
